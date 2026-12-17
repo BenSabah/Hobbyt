@@ -4,12 +4,14 @@ function formatEpochToLocal(epoch) {
 }
 
 function formatEpochToDatetimeLocal(epoch) {
-    const date = new Date(parseInt(epoch, 10));
-    if (isNaN(date.getTime())) {
+    const ms = parseInt(epoch, 10);
+    if (isNaN(ms)) {
         return '';
     }
+    // Snap to 5-minute increments so step="300" inputs remain valid
+    const snapped = new Date(Math.round(ms / 300000) * 300000);
     const pad = n => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    return `${snapped.getFullYear()}-${pad(snapped.getMonth() + 1)}-${pad(snapped.getDate())}T${pad(snapped.getHours())}:${pad(snapped.getMinutes())}`;
 }
 
 function isValidHttpUrl(value) {
@@ -31,6 +33,9 @@ function createEditInput(value, type = 'text') {
     const input = document.createElement('input');
     input.type = type;
     input.className = 'edit-input';
+    if (type === 'datetime-local') {
+        input.step = '300';
+    }
     input.value = value;
     return input;
 }
