@@ -129,6 +129,7 @@ describe('Events API', () => {
         const itemsResponse = await request(app)
             .get('/items')
             .set('Cookie', cookie);
+        expect(itemsResponse.body[0].id).toBe('2');
         expect(itemsResponse.body[0].name).toBe('Test Event');
         expect(itemsResponse.body[0].time).toBe(1798000000000);
     });
@@ -170,6 +171,11 @@ describe('Events API', () => {
 
         expect(response.status).toBe(200);
         expect(response.body.id).toBe(eventId);
+
+        const nonNumericRes = await request(app)
+            .get('/item/not-a-number')
+            .set('Cookie', cookie);
+        expect(nonNumericRes.status).toBe(404);
     });
 
     it('should update an event', async () => {
