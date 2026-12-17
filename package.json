@@ -1,0 +1,29 @@
+{
+  "name": "hobbyt",
+  "version": "1.0.3",
+  "description": "Hobbyt – Fun With Anyone, Anytime",
+  "author": "BenSabah",
+  "license": "GPL-3.0-only",
+  "main": "dist/server.js",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "build": "tsc",
+    "test": "jest"
+  },
+  "dependencies": {
+    "cookie-parser": "1.4.7",
+    "ejs": "^7.0.2",
+    "express": "5.2.1"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^25.6.0",
+    "jest": "^30.5.2",
+    "supertest": "^7.2.2",
+    "ts-jest": "^29.4.9",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3"
+  }
+}
