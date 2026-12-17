@@ -40,6 +40,7 @@ The server listens on `process.env.PORT` or defaults to **port 8080**. Open `htt
 - `PORT` — HTTP port (defaults to `8080`)
 - `ADMIN_USERNAME` — Seeded admin username (defaults to `admin`)
 - `ADMIN_PASSWORD` — Seeded admin password (defaults to `1234`)
+- `DATA_DIR` — Directory for JSON persistence files (`users.json`, `events.json`; defaults to `./data`)
 
 ### Building & Testing
 
@@ -66,12 +67,13 @@ npm test
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/register/:username/:password` | Register a new user (`200` on success, `500` if username exists) |
-| `POST` | `/login/:username/:password` | Authenticate user and set the `uid` cookie (`200` on success, `500` on failure) |
+| `POST` | `/register` | Register a new user with JSON `{ username, password }` (`201`, `409` duplicate, `400` invalid) |
+| `POST` | `/login` | Authenticate with JSON `{ username, password }` and set `HttpOnly` `uid` cookie (`200` or `401`) |
+| `POST` | `/logout` | Invalidate the session and clear the `uid` cookie (`200`) |
 
 ### Protected Routes
 
-Protected routes require a valid `uid` cookie; unauthenticated requests render the login page.
+Protected routes require a valid `uid` cookie; unauthenticated page requests render the login page and unauthenticated API requests return `401`.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -94,8 +96,8 @@ Hobbyt/
 │   ├── controllers/        # AuthController and EventController
 │   ├── middleware/         # Cookie-based authMiddleware
 │   ├── models/             # User and Event TypeScript interfaces
-│   ├── services/           # In-memory AuthService and EventService
-│   ├── utils/              # ID and timestamp helpers
+│   ├── services/           # AuthService (scrypt + sessions) and EventService
+│   ├── utils/              # UUID, JSON store, timestamp, and validation helpers
 │   ├── app.ts              # Express app configuration and routes
 │   └── server.ts           # HTTP server entry point (port 8080)
 ├── tests/
@@ -105,7 +107,7 @@ Hobbyt/
 
 ## Notes
 
-- **In-Memory Storage**: Users and events are stored in memory in `AuthService` and `EventService`, so any changes reset when the server restarts.
+- **Persistence**: Outside of tests (`NODE_ENV=test`), users and events are persisted to `DATA_DIR` (`./data/users.json` and `./data/events.json`); active login sessions are kept in memory. On ephemeral hosting (such as Render's free tier without a persistent disk), files reset when the container is replaced.
 
 ## License
 

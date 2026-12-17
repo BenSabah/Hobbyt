@@ -9,7 +9,10 @@
 </head>
 
 <body>
-<h1 class="title">Hobbyt</h1>
+<div class="header-bar">
+    <h1 class="title">Hobbyt</h1>
+    <button type="button" id="logoutBtn" class="logout-btn">Logout</button>
+</div>
 <h2 class="sub-title">All events</h2>
 
 <div class="eventsPageContainers">
@@ -104,8 +107,8 @@
         </div>
 
         <% events.forEach(function(event){ %>
-            <div class="gallery">
-                <a target="_blank" href="<%= event.img %>">
+            <div class="gallery" data-id="<%= event.id %>">
+                <a target="_blank" rel="noopener noreferrer" href="<%= event.img %>">
                     <img src="<%= event.img %>" alt="">
                 </a>
                 <div class="eventDescription"><%= event.name %></div>

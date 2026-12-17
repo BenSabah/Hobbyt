@@ -1,11 +1,11 @@
 import {NextFunction, Request, Response} from 'express';
 import {eventService} from '../services/EventService';
+import {normalizeNonEmptyString} from '../utils/validation';
 
 export class EventController {
     getEventsPage(_req: Request, res: Response) {
         const events = eventService.getAll();
-        console.log("Events being rendered:", JSON.stringify(events, null, 2));
-        res.render("events", {events: events});
+        res.render('events', {events});
     }
 
     getItems(_req: Request, res: Response) {
@@ -13,13 +13,21 @@ export class EventController {
     }
 
     createItem(req: Request, res: Response) {
-        eventService.create(req.body);
-        res.redirect("/events");
+        const created = eventService.create(req.body ?? {});
+        if (!created) {
+            res.status(400).json({error: 'Valid activity, name, location, and http(s) img URL are required'});
+            return;
+        }
+        res.redirect('/events');
     }
 
     getItem(req: Request, res: Response, next: NextFunction) {
-        let id = req.params.id;
-        let event = eventService.getById(<string>id);
+        const id = normalizeNonEmptyString(req.params.id);
+        if (!id) {
+            res.status(400).json({error: 'Invalid event id'});
+            return;
+        }
+        const event = eventService.getById(id);
         if (event) {
             res.send(event);
         } else {
@@ -28,9 +36,12 @@ export class EventController {
     }
 
     deleteItem(req: Request, res: Response, next: NextFunction) {
-        let id = req.params.id;
-        if (eventService.delete(<string>id)) {
-            console.log("deleted event id = " + id);
+        const id = normalizeNonEmptyString(req.params.id);
+        if (!id) {
+            res.status(400).json({error: 'Invalid event id'});
+            return;
+        }
+        if (eventService.delete(id)) {
             res.sendStatus(200);
         } else {
             next();
@@ -38,11 +49,18 @@ export class EventController {
     }
 
     updateItem(req: Request, res: Response, next: NextFunction) {
-        const id = req.body.id;
-        if (eventService.update(id, req.body)) {
-            res.send("event " + id + " was replaced");
-        } else {
+        const id = normalizeNonEmptyString(req.body?.id);
+        if (!id) {
+            res.status(400).json({error: 'Event id is required'});
+            return;
+        }
+        const result = eventService.update(id, req.body ?? {});
+        if (result === 'not_found') {
             next();
+        } else if (result === 'invalid') {
+            res.status(400).json({error: 'Event fields must be valid non-empty strings and a valid http(s) img URL'});
+        } else {
+            res.status(200).send(`event ${id} was replaced`);
         }
     }
 }

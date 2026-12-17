@@ -1,10 +1,54 @@
 function formatEpochToLocal(epoch) {
     const date = new Date(parseInt(epoch, 10));
-    return !isNaN(date.getTime()) ? date.toLocaleString() : "Invalid Date";
+    return !isNaN(date.getTime()) ? date.toLocaleString() : 'Invalid Date';
+}
+
+function isValidHttpUrl(value) {
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
+
+function showStatusMessage(el, message, color) {
+    el.textContent = message;
+    el.style.color = color;
+    el.style.visibility = 'visible';
+}
+
+function createEditInput(value) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'edit-input';
+    input.value = value;
+    return input;
+}
+
+function createImagePreviewLink(url) {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.className = 'mdl-button mdl-js-button mdl-button--icon mdl-button--colored img-preview-trigger';
+
+    const icon = document.createElement('div');
+    icon.className = 'material-icons md-dark';
+    icon.textContent = 'image';
+
+    const previewImg = document.createElement('img');
+    previewImg.src = url;
+    previewImg.className = 'hover-preview';
+    previewImg.alt = 'Preview';
+
+    anchor.appendChild(icon);
+    anchor.appendChild(previewImg);
+    return anchor;
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Initialization: Format all timestamps
+    // Format all timestamps to browser local time
     document.querySelectorAll('.last-update').forEach(el => {
         const timestamp = el.getAttribute('data-time');
         if (timestamp) {
@@ -16,24 +60,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const registerBtn = document.getElementById('register');
     if (registerBtn) {
         registerBtn.addEventListener('click', async () => {
-            const username = document.getElementById('username').value;
+            const username = document.getElementById('username').value.trim();
             const password = document.getElementById('password').value;
             const errorEl = document.getElementById('loginErrorMessage');
 
+            if (!username || !password) {
+                showStatusMessage(errorEl, 'Username and password are required', '#ff4444');
+                setTimeout(() => { errorEl.style.visibility = 'hidden'; }, 3000);
+                return;
+            }
+
             try {
-                const response = await fetch(`/register/${username}/${password}`, {method: 'POST'});
+                const response = await fetch('/register', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username, password}),
+                });
+                const payload = await response.json().catch(() => ({}));
                 if (response.ok) {
-                    errorEl.textContent = "You were successfully registered, please login";
-                    errorEl.style.color = "#00ff7f";
-                    errorEl.style.visibility = "visible";
+                    showStatusMessage(errorEl, 'You were successfully registered, please login', '#00ff7f');
                 } else {
-                    throw new Error("User name already taken");
+                    throw new Error(payload.error || 'User name already taken');
                 }
             } catch (err) {
-                errorEl.textContent = err.message;
-                errorEl.style.color = "#ff4444";
-                errorEl.style.visibility = "visible";
-                setTimeout(() => errorEl.style.visibility = "hidden", 3000);
+                showStatusMessage(errorEl, err.message, '#ff4444');
+                setTimeout(() => { errorEl.style.visibility = 'hidden'; }, 3000);
             }
         });
     }
@@ -43,22 +94,37 @@ document.addEventListener('DOMContentLoaded', () => {
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const username = document.getElementById('username').value;
+            const username = document.getElementById('username').value.trim();
             const password = document.getElementById('password').value;
             const errorEl = document.getElementById('loginErrorMessage');
 
             try {
-                const response = await fetch(`/login/${username}/${password}`, {method: 'POST'});
+                const response = await fetch('/login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username, password}),
+                });
                 if (response.ok) {
                     window.location.replace('/events');
                 } else {
-                    throw new Error("Wrong user name or password");
+                    const payload = await response.json().catch(() => ({}));
+                    throw new Error(payload.error || 'Wrong user name or password');
                 }
             } catch (err) {
-                errorEl.textContent = err.message;
-                errorEl.style.color = "#ff4444";
-                errorEl.style.visibility = "visible";
-                setTimeout(() => errorEl.style.visibility = "hidden", 3000);
+                showStatusMessage(errorEl, err.message, '#ff4444');
+                setTimeout(() => { errorEl.style.visibility = 'hidden'; }, 3000);
+            }
+        });
+    }
+
+    // Logout button
+    const logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', async () => {
+            try {
+                await fetch('/logout', {method: 'POST'});
+            } finally {
+                window.location.replace('/');
             }
         });
     }
@@ -71,12 +137,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             row.querySelectorAll('.editable').forEach(cell => {
                 const val = cell.textContent;
-                cell.innerHTML = `<input type="text" value="${val}" class="edit-input">`;
+                cell.replaceChildren(createEditInput(val));
             });
 
             const imgCell = row.querySelector('.img-cell');
-            const imgVal = imgCell.querySelector('a').href;
-            imgCell.innerHTML = `<input type="text" value="${imgVal}" class="edit-input">`;
+            const imgVal = imgCell.querySelector('a').getAttribute('href') || '';
+            imgCell.replaceChildren(createEditInput(imgVal));
 
             btn.style.display = 'none';
             row.querySelector('.save-btn').style.display = 'inline-block';
@@ -90,39 +156,62 @@ document.addEventListener('DOMContentLoaded', () => {
             const id = row.getAttribute('data-id');
             const updatedEvent = {id};
 
-            row.querySelectorAll('.editable').forEach(cell => {
+            for (const cell of row.querySelectorAll('.editable')) {
                 const field = cell.getAttribute('data-field');
-                const val = cell.querySelector('input').value;
+                const val = cell.querySelector('input').value.trim();
+                if (!val) {
+                    alert(`Please enter a value for ${field}.`);
+                    return;
+                }
                 updatedEvent[field] = val;
-                cell.textContent = val;
-            });
+            }
 
             const imgCell = row.querySelector('.img-cell');
-            const imgVal = imgCell.querySelector('input').value;
-            updatedEvent['img'] = imgVal;
-            imgCell.innerHTML = `
-                <a href="${imgVal}" class="mdl-button mdl-js-button mdl-button--icon mdl-button--colored img-preview-trigger" target="_blank">
-                    <div class="material-icons md-dark">image</div>
-                    <img src="${imgVal}" class="hover-preview" alt="Preview">
-                </a>`;
+            const imgVal = imgCell.querySelector('input').value.trim();
+            if (!isValidHttpUrl(imgVal)) {
+                alert('Please enter a valid http:// or https:// image URL.');
+                return;
+            }
+            updatedEvent.img = imgVal;
 
             try {
                 const response = await fetch('/item/', {
                     method: 'PUT',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify(updatedEvent)
+                    body: JSON.stringify(updatedEvent),
                 });
 
-                if (response.ok) {
-                    // Update UI with the current time using the browser's local format logic
-                    row.querySelector('.last-update').textContent = formatEpochToLocal(Date.now());
+                if (!response.ok) {
+                    const payload = await response.json().catch(() => ({}));
+                    throw new Error(payload.error || 'Failed to update event');
                 }
 
-                row.querySelector('.last-update').style.visibility = 'visible';
+                row.querySelectorAll('.editable').forEach(cell => {
+                    const field = cell.getAttribute('data-field');
+                    cell.textContent = updatedEvent[field];
+                });
+                imgCell.replaceChildren(createImagePreviewLink(imgVal));
+
+                const lastUpdateEl = row.querySelector('.last-update');
+                lastUpdateEl.textContent = formatEpochToLocal(Date.now());
+                lastUpdateEl.style.visibility = 'visible';
+
+                // Keep the gallery card in sync without reloading
+                const galleryCard = document.querySelector(`.gallery[data-id="${CSS.escape(id)}"]`);
+                if (galleryCard) {
+                    const galleryLink = galleryCard.querySelector('a');
+                    const galleryImg = galleryCard.querySelector('img');
+                    const galleryDesc = galleryCard.querySelector('.eventDescription');
+                    if (galleryLink) galleryLink.href = imgVal;
+                    if (galleryImg) galleryImg.src = imgVal;
+                    if (galleryDesc) galleryDesc.textContent = updatedEvent.name;
+                }
+
                 row.querySelector('.edit-btn').style.display = 'inline-block';
                 btn.style.display = 'none';
             } catch (err) {
-                console.error("Update failed", err);
+                console.error('Update failed', err);
+                alert(err.message);
             }
         });
     });
@@ -132,10 +221,13 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', async (e) => {
             const id = e.target.id;
             try {
-                await fetch(`/item/${id}`, {method: 'DELETE'});
+                const response = await fetch(`/item/${encodeURIComponent(id)}`, {method: 'DELETE'});
+                if (!response.ok) {
+                    throw new Error('Failed to delete event');
+                }
                 window.location.reload();
             } catch (err) {
-                console.error("Delete failed", err);
+                console.error('Delete failed', err);
             }
         });
     });

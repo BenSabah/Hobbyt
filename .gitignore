@@ -4,6 +4,7 @@
 /.vs
 /dist
 /coverage/
+/data/
 .env
 .env.*
 /*.log
