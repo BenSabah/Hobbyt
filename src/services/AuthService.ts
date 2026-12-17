@@ -1,7 +1,7 @@
 import {randomBytes, scryptSync, timingSafeEqual} from 'crypto';
 import {Pool} from 'pg';
 import {ensureSchema, getPool, tableName} from '../db/postgres';
-import {User} from '../models/User';
+import {User, UserRole} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
 import {JsonStore} from '../utils/jsonStore';
 import {normalizeNonEmptyString} from '../utils/validation';
@@ -27,6 +27,13 @@ function verifyPassword(password: string, storedHash: string): boolean {
         return false;
     }
     return timingSafeEqual(keyBuf, derivedBuf);
+}
+
+function normalizeRole(role: unknown, uid: string): UserRole {
+    if (uid === '0' || role === 'admin') {
+        return 'admin';
+    }
+    return 'user';
 }
 
 /**
@@ -56,6 +63,7 @@ export class AuthService {
             uid: '0',
             username: adminUsername,
             passwordHash: hashPassword(adminPassword),
+            role: 'admin',
         };
 
         if (this.pool) {
@@ -63,7 +71,10 @@ export class AuthService {
             return;
         }
 
-        const loaded = this.store.load([defaultAdmin]);
+        const loaded = this.store.load([defaultAdmin]).map(user => ({
+            ...user,
+            role: normalizeRole(user.role, user.uid),
+        }));
         const adminIndex = loaded.findIndex(u => u.uid === '0');
         if (adminIndex === -1) {
             loaded.unshift(defaultAdmin);
@@ -81,11 +92,12 @@ export class AuthService {
                 await ensureSchema(activePool);
                 const adminHash = hashPassword(this.adminPassword);
                 await activePool.query(
-                    `INSERT INTO ${tableName('users')} (uid, username, password_hash)
-                     VALUES ('0', $1, $2)
+                    `INSERT INTO ${tableName('users')} (uid, username, password_hash, role)
+                     VALUES ('0', $1, $2, 'admin')
                      ON CONFLICT (uid) DO UPDATE
                      SET username = EXCLUDED.username,
-                         password_hash = EXCLUDED.password_hash`,
+                         password_hash = EXCLUDED.password_hash,
+                         role = 'admin'`,
                     [this.adminUsername, adminHash],
                 );
             })().catch(err => {
@@ -98,7 +110,7 @@ export class AuthService {
     }
 
     /**
-     * Registers a new user after validating credentials and uniqueness.
+     * Registers a new standard user after validating credentials and uniqueness.
      */
     async register(username: unknown, password: unknown): Promise<RegisterResult> {
         const cleanUsername = normalizeNonEmptyString(username);
@@ -112,8 +124,8 @@ export class AuthService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query(
-                `INSERT INTO ${tableName('users')} (uid, username, password_hash)
-                 VALUES ($1, $2, $3)
+                `INSERT INTO ${tableName('users')} (uid, username, password_hash, role)
+                 VALUES ($1, $2, $3, 'user')
                  ON CONFLICT (username) DO NOTHING
                  RETURNING uid`,
                 [generateGuid(), cleanUsername, passwordHash],
@@ -128,6 +140,7 @@ export class AuthService {
             uid: generateGuid(),
             username: cleanUsername,
             passwordHash,
+            role: 'user',
         });
         this.store.save(this.users);
         return 'created';
@@ -199,9 +212,10 @@ export class AuthService {
                 uid: string;
                 username: string;
                 password_hash: string;
+                role: string;
                 expires_at: string;
             }>(
-                `SELECT u.uid, u.username, u.password_hash, s.expires_at
+                `SELECT u.uid, u.username, u.password_hash, u.role, s.expires_at
                  FROM ${tableName('sessions')} s
                  JOIN ${tableName('users')} u ON u.username = s.username
                  WHERE s.token = $1`,
@@ -219,6 +233,7 @@ export class AuthService {
                 uid: row.uid,
                 username: row.username,
                 passwordHash: row.password_hash,
+                role: normalizeRole(row.role, row.uid),
             };
         }
 

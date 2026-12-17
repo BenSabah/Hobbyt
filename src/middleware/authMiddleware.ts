@@ -16,6 +16,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     const authenticatedUser = await authService.isAuthenticated(cookieUid);
 
     if (authenticatedUser) {
+        res.locals.user = authenticatedUser;
         if (req.path === '/') {
             return res.redirect('/events');
         }

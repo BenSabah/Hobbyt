@@ -11,7 +11,10 @@
 <body>
 <div class="header-bar">
     <h1 class="title">Hobbyt</h1>
-    <button type="button" id="logoutBtn" class="logout-btn">Logout</button>
+    <div class="user-actions">
+        <span class="user-badge"><%= currentUser.username %><% if (currentUser.role === 'admin') { %> (Admin)<% } %></span>
+        <button type="button" id="logoutBtn" class="logout-btn">Logout</button>
+    </div>
 </div>
 <h2 class="sub-title">All events</h2>
 
@@ -57,6 +60,7 @@
                     <th class="mdl-data-table__cell--non-numeric">Activity Type</th>
                     <th class="mdl-data-table__cell--non-numeric">Event name</th>
                     <th class="mdl-data-table__cell--non-numeric">Location</th>
+                    <th class="mdl-data-table__cell--non-numeric">Created By</th>
                     <th class="mdl-data-table__cell--non-numeric">Image</th>
                     <th class="mdl-data-table__cell--non-numeric">Edit</th>
                     <th class="mdl-data-table__cell--non-numeric">Delete</th>
@@ -65,7 +69,9 @@
 
                 <tbody>
 
-                <% events.forEach(function(event){ %>
+                <% events.forEach(function(event){
+                    const canModify = currentUser.role === 'admin' || event.ownerUid === currentUser.uid;
+                %>
                     <tr id="row-<%= event.id %>" data-id="<%= event.id %>">
 
                         <!-- DATA -->
@@ -75,28 +81,37 @@
                         <td class="mdl-data-table__cell--non-numeric editable" data-field="name"><%= event.name %></td>
                         <td class="mdl-data-table__cell--non-numeric editable"
                             data-field="location"><%= event.location %></td>
+                        <td class="mdl-data-table__cell--non-numeric"><%= event.ownerUsername || 'admin' %></td>
 
                         <!-- ACTIONS -->
                         <td class="mdl-data-table__cell--non-numeric img-cell">
                             <a href="<%= event.img %>"
                                class="mdl-button mdl-js-button mdl-button--icon mdl-button--colored img-preview-trigger"
-                               target="_blank">
+                               target="_blank" rel="noopener noreferrer">
                                 <div class="material-icons md-dark">image</div>
                                 <img src="<%= event.img %>" class="hover-preview" alt="Preview">
                             </a>
                         </td>
 
                         <td class="mdl-data-table__cell--non-numeric">
-                            <div class="mdl-button mdl-js-button mdl-button--icon">
-                                <i class="material-icons md-dark edit-btn">mode_edit</i>
-                                <i class="material-icons md-dark save-btn" style="display:none;">save</i>
-                            </div>
+                            <% if (canModify) { %>
+                                <div class="mdl-button mdl-js-button mdl-button--icon">
+                                    <i class="material-icons md-dark edit-btn">mode_edit</i>
+                                    <i class="material-icons md-dark save-btn" style="display:none;">save</i>
+                                </div>
+                            <% } else { %>
+                                <span class="action-disabled">—</span>
+                            <% } %>
                         </td>
 
                         <td class="mdl-data-table__cell--non-numeric">
-                            <div class="mdl-button mdl-js-button mdl-button--icon">
-                                <i id="<%= event.id %>" class="material-icons md-dark delete">delete</i>
-                            </div>
+                            <% if (canModify) { %>
+                                <div class="mdl-button mdl-js-button mdl-button--icon">
+                                    <i id="<%= event.id %>" class="material-icons md-dark delete">delete</i>
+                                </div>
+                            <% } else { %>
+                                <span class="action-disabled">—</span>
+                            <% } %>
                         </td>
 
                     </tr>

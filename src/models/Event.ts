@@ -5,4 +5,6 @@ export interface Event {
     location: string;
     activity: string;
     img: string;
+    ownerUid: string;
+    ownerUsername?: string;
 }

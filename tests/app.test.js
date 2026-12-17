@@ -263,3 +263,94 @@ describe('PostgreSQL Schema Configuration', () => {
         expect(() => getSchemaName()).toThrow(/Invalid DB_SCHEMA/);
     });
 });
+
+describe('Event Ownership and Admin Permissions', () => {
+    let userCookie;
+    let otherCookie;
+    let adminCookie;
+    let userEventId;
+
+    beforeAll(async () => {
+        await request(app).post('/register').send({username: 'alice', password: 'alicepass'});
+        await request(app).post('/register').send({username: 'bob', password: 'bobpass'});
+
+        const aliceLogin = await request(app).post('/login').send({username: 'alice', password: 'alicepass'});
+        userCookie = aliceLogin.headers['set-cookie'];
+
+        const bobLogin = await request(app).post('/login').send({username: 'bob', password: 'bobpass'});
+        otherCookie = bobLogin.headers['set-cookie'];
+
+        const adminLogin = await request(app).post('/login').send({username: 'admin', password: '1234'});
+        adminCookie = adminLogin.headers['set-cookie'];
+    });
+
+    it('should allow a regular user to create and edit their own event', async () => {
+        const createRes = await request(app)
+            .post('/item/')
+            .set('Cookie', userCookie)
+            .send({
+                name: 'Alice Meetup',
+                location: 'Tel Aviv',
+                activity: 'Board Games',
+                img: 'https://example.com/alice.jpg',
+            });
+        expect(createRes.status).toBe(302);
+
+        const itemsRes = await request(app).get('/items').set('Cookie', userCookie);
+        const aliceEvent = itemsRes.body.find(e => e.name === 'Alice Meetup');
+        expect(aliceEvent).toBeDefined();
+        expect(aliceEvent.ownerUsername).toBe('alice');
+        userEventId = aliceEvent.id;
+
+        const updateRes = await request(app)
+            .put('/item/')
+            .set('Cookie', userCookie)
+            .send({id: userEventId, name: 'Alice Updated Meetup'});
+        expect(updateRes.status).toBe(200);
+    });
+
+    it('should forbid a regular user from editing or deleting another user event', async () => {
+        const editRes = await request(app)
+            .put('/item/')
+            .set('Cookie', otherCookie)
+            .send({id: userEventId, name: 'Hijacked'});
+        expect(editRes.status).toBe(403);
+
+        const deleteRes = await request(app)
+            .delete(`/item/${userEventId}`)
+            .set('Cookie', otherCookie);
+        expect(deleteRes.status).toBe(403);
+
+        const adminEventDeleteRes = await request(app)
+            .delete('/item/0')
+            .set('Cookie', otherCookie);
+        expect(adminEventDeleteRes.status).toBe(403);
+    });
+
+    it('should render edit/delete controls only for owned events for regular users', async () => {
+        const bobEventsRes = await request(app).get('/events').set('Cookie', otherCookie);
+        expect(bobEventsRes.status).toBe(200);
+        expect(bobEventsRes.text).toContain('bob');
+        expect(bobEventsRes.text).toContain('action-disabled');
+        expect(bobEventsRes.text).not.toContain('edit-btn');
+        expect(bobEventsRes.text).not.toContain('class="material-icons md-dark delete"');
+
+        const adminEventsRes = await request(app).get('/events').set('Cookie', adminCookie);
+        expect(adminEventsRes.status).toBe(200);
+        expect(adminEventsRes.text).toContain('edit-btn');
+        expect(adminEventsRes.text).toContain(`id="${userEventId}" class="material-icons md-dark delete"`);
+    });
+
+    it('should allow admin to edit and delete any user event', async () => {
+        const editRes = await request(app)
+            .put('/item/')
+            .set('Cookie', adminCookie)
+            .send({id: userEventId, name: 'Admin Moderated Meetup'});
+        expect(editRes.status).toBe(200);
+
+        const deleteRes = await request(app)
+            .delete(`/item/${userEventId}`)
+            .set('Cookie', adminCookie);
+        expect(deleteRes.status).toBe(200);
+    });
+});

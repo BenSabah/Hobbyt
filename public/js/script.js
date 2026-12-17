@@ -223,11 +223,13 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const response = await fetch(`/item/${encodeURIComponent(id)}`, {method: 'DELETE'});
                 if (!response.ok) {
-                    throw new Error('Failed to delete event');
+                    const payload = await response.json().catch(() => ({}));
+                    throw new Error(payload.error || 'Failed to delete event');
                 }
                 window.location.reload();
             } catch (err) {
                 console.error('Delete failed', err);
+                alert(err.message);
             }
         });
     });
