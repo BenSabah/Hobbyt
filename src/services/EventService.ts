@@ -1,6 +1,7 @@
 import {Pool} from 'pg';
 import {ensureSchema, getPool, tableName} from '../db/postgres';
 import {Event} from '../models/Event';
+import {User} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
 import {JsonStore} from '../utils/jsonStore';
 import {generateTimeStamp} from '../utils/timeUtils';
@@ -14,6 +15,8 @@ const DEFAULT_EVENTS: Event[] = [
         activity: 'basketball',
         img: 'https://s-media-cache-ak0.pinimg.com/originals/32/77/9d/32779d944a90b66478da7e58a359d4a8.jpg',
         id: '0',
+        ownerUid: '0',
+        ownerUsername: 'admin',
     },
     {
         name: 'Ninja turtles meeting, need 2 more turtles',
@@ -22,6 +25,8 @@ const DEFAULT_EVENTS: Event[] = [
         activity: 'kicking bad guys',
         img: 'https://www.syfy.com/sites/syfy/files/styles/hero_image__large__computer__alt/public/batman_vs._tmnt_group.jpeg',
         id: '1',
+        ownerUid: '0',
+        ownerUsername: 'admin',
     },
 ];
 
@@ -32,6 +37,8 @@ interface EventRow {
     location: string;
     activity: string;
     img: string;
+    owner_uid: string;
+    owner_username: string | null;
 }
 
 function mapEventRow(row: EventRow): Event {
@@ -42,7 +49,16 @@ function mapEventRow(row: EventRow): Event {
         location: row.location,
         activity: row.activity,
         img: row.img,
+        ownerUid: row.owner_uid,
+        ownerUsername: row.owner_username ?? 'admin',
     };
+}
+
+/**
+ * Returns true when the user is an admin or owns the event.
+ */
+export function canModifyEvent(event: Event, user: User): boolean {
+    return user.role === 'admin' || event.ownerUid === user.uid;
 }
 
 /**
@@ -58,7 +74,13 @@ export class EventService {
     constructor(persist: boolean = process.env.NODE_ENV !== 'test') {
         this.pool = getPool(persist);
         this.store = new JsonStore<Event[]>('events.json', persist && !this.pool);
-        this.events = this.pool ? [] : this.store.load([...DEFAULT_EVENTS]);
+        this.events = this.pool
+            ? []
+            : this.store.load([...DEFAULT_EVENTS]).map(ev => ({
+                  ...ev,
+                  ownerUid: ev.ownerUid ?? '0',
+                  ownerUsername: ev.ownerUsername ?? 'admin',
+              }));
     }
 
     private async ensureDbReady(): Promise<Pool> {
@@ -72,10 +94,10 @@ export class EventService {
                 if ((meta.rowCount ?? 0) === 0) {
                     for (const ev of DEFAULT_EVENTS) {
                         await activePool.query(
-                            `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img)
-                             VALUES ($1, $2, $3, $4, $5, $6)
+                            `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img, owner_uid)
+                             VALUES ($1, $2, $3, $4, $5, $6, $7)
                              ON CONFLICT (id) DO NOTHING`,
-                            [ev.id, ev.name, ev.time, ev.location, ev.activity, ev.img],
+                            [ev.id, ev.name, ev.time, ev.location, ev.activity, ev.img, ev.ownerUid],
                         );
                     }
                     await activePool.query(
@@ -95,7 +117,11 @@ export class EventService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query<EventRow>(
-                `SELECT id, name, time, location, activity, img FROM ${tableName('events')} ORDER BY time DESC`,
+                `SELECT e.id, e.name, e.time, e.location, e.activity, e.img, e.owner_uid,
+                        u.username AS owner_username
+                 FROM ${tableName('events')} e
+                 LEFT JOIN ${tableName('users')} u ON u.uid = e.owner_uid
+                 ORDER BY e.time DESC`,
             );
             return result.rows.map(mapEventRow);
         }
@@ -106,7 +132,11 @@ export class EventService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query<EventRow>(
-                `SELECT id, name, time, location, activity, img FROM ${tableName('events')} WHERE id = $1`,
+                `SELECT e.id, e.name, e.time, e.location, e.activity, e.img, e.owner_uid,
+                        u.username AS owner_username
+                 FROM ${tableName('events')} e
+                 LEFT JOIN ${tableName('users')} u ON u.uid = e.owner_uid
+                 WHERE e.id = $1`,
                 [id],
             );
             const row = result.rows[0];
@@ -116,9 +146,9 @@ export class EventService {
     }
 
     /**
-     * Validates and creates a new event, returning null if any required field is invalid.
+     * Validates and creates a new event owned by the given user.
      */
-    async create(eventData: Record<string, unknown>): Promise<Event | null> {
+    async create(eventData: Record<string, unknown>, owner: User): Promise<Event | null> {
         const name = normalizeNonEmptyString(eventData.name);
         const location = normalizeNonEmptyString(eventData.location);
         const activity = normalizeNonEmptyString(eventData.activity);
@@ -135,14 +165,24 @@ export class EventService {
             activity,
             img,
             time: generateTimeStamp(),
+            ownerUid: owner.uid,
+            ownerUsername: owner.username,
         };
 
         if (this.pool) {
             const db = await this.ensureDbReady();
             await db.query(
-                `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img)
-                 VALUES ($1, $2, $3, $4, $5, $6)`,
-                [newEvent.id, newEvent.name, newEvent.time, newEvent.location, newEvent.activity, newEvent.img],
+                `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img, owner_uid)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                [
+                    newEvent.id,
+                    newEvent.name,
+                    newEvent.time,
+                    newEvent.location,
+                    newEvent.activity,
+                    newEvent.img,
+                    newEvent.ownerUid,
+                ],
             );
             return newEvent;
         }
@@ -153,12 +193,19 @@ export class EventService {
     }
 
     /**
-     * Validates provided fields and updates an existing event.
+     * Validates provided fields and updates an existing event when authorized.
      */
-    async update(id: string, eventData: Record<string, unknown>): Promise<Event | 'not_found' | 'invalid'> {
+    async update(
+        id: string,
+        eventData: Record<string, unknown>,
+        actor: User,
+    ): Promise<Event | 'not_found' | 'forbidden' | 'invalid'> {
         const event = await this.getById(id);
         if (!event) {
             return 'not_found';
+        }
+        if (!canModifyEvent(event, actor)) {
+            return 'forbidden';
         }
 
         const nextName = eventData.name !== undefined ? normalizeNonEmptyString(eventData.name) : event.name;
@@ -181,7 +228,7 @@ export class EventService {
                 [id, nextName, nextLocation, nextActivity, nextImg, updatedTime],
             );
             return {
-                id,
+                ...event,
                 name: nextName,
                 location: nextLocation,
                 activity: nextActivity,
@@ -199,20 +246,27 @@ export class EventService {
         return event;
     }
 
-    async delete(id: string): Promise<boolean> {
+    async delete(id: string, actor: User): Promise<'deleted' | 'not_found' | 'forbidden'> {
+        const event = await this.getById(id);
+        if (!event) {
+            return 'not_found';
+        }
+        if (!canModifyEvent(event, actor)) {
+            return 'forbidden';
+        }
+
         if (this.pool) {
             const db = await this.ensureDbReady();
-            const result = await db.query(`DELETE FROM ${tableName('events')} WHERE id = $1`, [id]);
-            return (result.rowCount ?? 0) > 0;
+            await db.query(`DELETE FROM ${tableName('events')} WHERE id = $1`, [id]);
+            return 'deleted';
         }
 
         const index = this.events.findIndex(e => e.id === id);
         if (index !== -1) {
             this.events.splice(index, 1);
             this.store.save(this.events);
-            return true;
         }
-        return false;
+        return 'deleted';
     }
 }
 

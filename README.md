@@ -60,8 +60,8 @@ npm test
 2. Register a new account by entering a username and password and clicking **Register Now**, then click **Login** (or log in directly with the seeded demo account: username `admin`, password `1234`).
 3. On the `/events` page:
    - **Add an event** using the form on the left (Activity Type, Event Name, Location, Image URL).
-   - **Edit an event** inline by clicking the pencil icon, updating the fields, and clicking the save icon.
-   - **Delete an event** by clicking the trash icon next to the row.
+   - **Edit an event** inline by clicking the pencil icon, updating the fields, and clicking the save icon (available for your own events, or all events as `admin`).
+   - **Delete an event** by clicking the trash icon next to the row (available for your own events, or all events as `admin`).
 
 ## Routes & API
 
@@ -84,8 +84,8 @@ Protected routes require a valid `uid` cookie; unauthenticated page requests ren
 | `GET` | `/items` | Returns all events as JSON |
 | `GET` | `/item/:id` | Returns a single event by `id` as JSON (`404` if not found) |
 | `POST` | `/item/` | Creates a new event and redirects to `/events` |
-| `PUT` | `/item/` | Updates an existing event matching `id` in the request body |
-| `DELETE` | `/item/:id` | Deletes an event by `id` |
+| `PUT` | `/item/` | Updates an existing event matching `id` (`403` if not owner or admin) |
+| `DELETE` | `/item/:id` | Deletes an event by `id` (`403` if not owner or admin) |
 
 ## Project Structure
 

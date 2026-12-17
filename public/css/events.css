@@ -3,10 +3,22 @@
     padding: 0 4%;
 }
 
-.logout-btn {
+.user-actions {
     position: absolute;
     right: 4%;
     top: 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.user-badge {
+    color: var(--third-color);
+    opacity: 0.9;
+    font-size: 0.95em;
+}
+
+.logout-btn {
     padding: 10px 18px;
     background-color: var(--second-color);
     color: var(--third-color);
@@ -71,9 +83,10 @@ th {
     opacity: 0.8;
 }
 
-/* Minimal Data columns: Last Updated, Activity Type */
+/* Minimal Data columns: Last Updated, Activity Type, Created By */
 th:nth-child(1), td:nth-child(1),
-th:nth-child(2), td:nth-child(2) {
+th:nth-child(2), td:nth-child(2),
+th:nth-child(5), td:nth-child(5) {
     width: min-content;
     white-space: nowrap;
 }
@@ -85,11 +98,15 @@ th:nth-child(4), td:nth-child(4) {
 }
 
 /* Minimal Action columns: Image, Edit, Delete */
-th:nth-child(5), td:nth-child(5),
 th:nth-child(6), td:nth-child(6),
-th:nth-child(7), td:nth-child(7) {
+th:nth-child(7), td:nth-child(7),
+th:nth-child(8), td:nth-child(8) {
     width: 80px;
     text-align: center;
+}
+
+.action-disabled {
+    opacity: 0.4;
 }
 
 .material-icons.md-dark {
