@@ -7,12 +7,12 @@ Hobbyt is a lightweight web application for posting and discovering hobby and ac
 - **User Registration & Login**: Cookie-based session authentication (`uid` cookie) backed by Express middleware.
 - **Event Dashboard**: View all posted activities in both an interactive table (with hover image previews) and an image gallery.
 - **Full Event Management**: Create new events, edit activity details inline, and delete events directly from the UI or REST-style endpoints.
-- **Seeded Demo Data**: Starts with a default account and sample events out of the box so you can try it immediately.
+- **Seeded Demo Data**: Starts with sample events (`id` `0` and `1`) and an in-memory admin account configured via environment variables.
 
 ## Tech Stack
 
-- **Backend**: Node.js, Express 5, TypeScript, `cookie-parser`
-- **Views & Styling**: EJS templates, vanilla JavaScript, CSS, Material Design Lite & Material Icons
+- **Backend**: Node.js, Express 5, TypeScript, `pg`, `dotenv`, `cookie-parser`
+- **Views & Styling**: EJS templates, vanilla JavaScript, CSS, Material Icons
 - **Tooling & Testing**: `tsx`, `tsc`, Jest, `ts-jest`, Supertest
 
 ## Getting Started
@@ -42,7 +42,7 @@ Copy `.env.example` to `.env` for local development and fill in your values (the
 - `PORT` — HTTP port (defaults to `8080`)
 - `ADMIN_USERNAME` — Seeded admin username (required on server startup)
 - `ADMIN_PASSWORD` — Seeded admin password (required on server startup)
-- `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase Session Pooler URI; required on server startup)
+- `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase, Neon, or local Postgres; required on server startup)
 - `DB_SCHEMA` — PostgreSQL schema name used to isolate tables per project (defaults to `hobbyt`)
 
 ### Building & Testing
@@ -84,8 +84,8 @@ Protected routes require a valid `uid` cookie; unauthenticated page requests ren
 | `GET` | `/events` | Renders the events dashboard (`views/events.ejs`) |
 | `GET` | `/items` | Returns all events as JSON |
 | `GET` | `/item/:id` | Returns a single event by `id` as JSON (`404` if not found) |
-| `POST` | `/item/` | Creates a new event and redirects to `/events` |
-| `PUT` | `/item/` | Updates an existing event matching `id` (`403` if not owner or admin) |
+| `POST` | `/item/` | Creates a new event (requires UTC ISO 8601 `Z` `time`) and redirects to `/events` (`400` if invalid) |
+| `PUT` | `/item/` | Updates an existing event matching `id` (`400` if invalid, `403` if not owner or admin) |
 | `DELETE` | `/item/:id` | Deletes an event by `id` (`403` if not owner or admin) |
 
 ## Project Structure
@@ -100,7 +100,7 @@ Hobbyt/
 │   ├── db/                 # PostgreSQL connection pool and schema initialization
 │   ├── middleware/         # Cookie-based authMiddleware
 │   ├── models/             # User and Event TypeScript interfaces
-│   ├── services/           # AuthService (scrypt + sessions) and EventService
+│   ├── services/           # AuthService (scrypt + single active session) and EventService
 │   ├── utils/              # UUID and validation helpers
 │   ├── app.ts              # Express app configuration and routes
 │   └── server.ts           # HTTP server entry point (port 8080)
@@ -111,7 +111,7 @@ Hobbyt/
 
 ## Notes
 
-- **Persistence**: When `DATABASE_URL` is set, regular users (including their latest session token) and events are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). The `admin` account and its session live purely in memory from `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+- **Persistence**: When `DATABASE_URL` is set, regular users (including their latest session token) and events (`id` `0`, `1`, `2`, ...) are stored in PostgreSQL (`users` and `events` tables) under the `DB_SCHEMA` schema (`hobbyt` by default, created automatically on startup). Event `time` values are always validated and returned as UTC ISO 8601 (`Z`) strings. The `admin` account and its session live purely in memory from `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 
 ## License
 
