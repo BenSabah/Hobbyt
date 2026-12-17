@@ -5,27 +5,56 @@ const {AuthService} = require('../src/services/AuthService');
 describe('Authentication API', () => {
     it('should register a new user', async () => {
         const response = await request(app)
-            .post('/register/testuser/password123');
-        expect(response.status).toBe(200);
+            .post('/register')
+            .send({username: 'testuser', password: 'password123'});
+        expect(response.status).toBe(201);
+    });
+
+    it('should reject empty registration credentials', async () => {
+        const response = await request(app)
+            .post('/register')
+            .send({username: '   ', password: ''});
+        expect(response.status).toBe(400);
     });
 
     it('should not register an existing user', async () => {
         const response = await request(app)
-            .post('/register/admin/1234');
-        expect(response.status).toBe(500);
+            .post('/register')
+            .send({username: 'admin', password: '1234'});
+        expect(response.status).toBe(409);
     });
 
-    it('should login a valid user', async () => {
+    it('should login a valid user with HttpOnly cookie', async () => {
         const response = await request(app)
-            .post('/login/admin/1234');
+            .post('/login')
+            .send({username: 'admin', password: '1234'});
         expect(response.status).toBe(200);
         expect(response.headers['set-cookie']).toBeDefined();
+        expect(response.headers['set-cookie'][0]).toContain('HttpOnly');
     });
 
     it('should not login with invalid credentials', async () => {
         const response = await request(app)
-            .post('/login/admin/wrongpass');
-        expect(response.status).toBe(500);
+            .post('/login')
+            .send({username: 'admin', password: 'wrongpass'});
+        expect(response.status).toBe(401);
+    });
+
+    it('should invalidate session on logout', async () => {
+        const loginRes = await request(app)
+            .post('/login')
+            .send({username: 'admin', password: '1234'});
+        const cookie = loginRes.headers['set-cookie'];
+
+        const logoutRes = await request(app)
+            .post('/logout')
+            .set('Cookie', cookie);
+        expect(logoutRes.status).toBe(200);
+
+        const itemsRes = await request(app)
+            .get('/items')
+            .set('Cookie', cookie);
+        expect(itemsRes.status).toBe(401);
     });
 });
 
@@ -34,7 +63,8 @@ describe('Events API', () => {
 
     beforeAll(async () => {
         const loginResponse = await request(app)
-            .post('/login/admin/1234');
+            .post('/login')
+            .send({username: 'admin', password: '1234'});
         cookie = loginResponse.headers['set-cookie'];
     });
 
@@ -52,21 +82,33 @@ describe('Events API', () => {
             name: 'Test Event',
             location: 'Test Location',
             activity: 'Test Activity',
-            img: 'http://test.com/image.jpg'
+            img: 'http://test.com/image.jpg',
         };
         const response = await request(app)
             .post('/item/')
             .set('Cookie', cookie)
             .send(newEvent);
 
-        expect(response.status).toBe(302); // Redirects to /events
+        expect(response.status).toBe(302);
         expect(response.headers.location).toBe('/events');
 
-        // Verify it was added
         const itemsResponse = await request(app)
             .get('/items')
             .set('Cookie', cookie);
         expect(itemsResponse.body[0].name).toBe('Test Event');
+    });
+
+    it('should reject creating an event with an invalid image URL', async () => {
+        const response = await request(app)
+            .post('/item/')
+            .set('Cookie', cookie)
+            .send({
+                name: 'Bad Event',
+                location: 'Somewhere',
+                activity: 'Testing',
+                img: 'javascript:alert(1)',
+            });
+        expect(response.status).toBe(400);
     });
 
     it('should get a single event by id', async () => {
@@ -91,7 +133,7 @@ describe('Events API', () => {
 
         const updatedEvent = {
             ...event,
-            name: 'Updated Name'
+            name: 'Updated Name',
         };
 
         const response = await request(app)
@@ -102,11 +144,24 @@ describe('Events API', () => {
         expect(response.status).toBe(200);
         expect(response.text).toContain(`event ${event.id} was replaced`);
 
-        // Verify update
         const getResponse = await request(app)
             .get(`/item/${event.id}`)
             .set('Cookie', cookie);
         expect(getResponse.body.name).toBe('Updated Name');
+    });
+
+    it('should reject updating an event with invalid fields', async () => {
+        const itemsResponse = await request(app)
+            .get('/items')
+            .set('Cookie', cookie);
+        const event = itemsResponse.body[0];
+
+        const response = await request(app)
+            .put('/item/')
+            .set('Cookie', cookie)
+            .send({id: event.id, name: '   ', img: 'javascript:alert(1)'});
+
+        expect(response.status).toBe(400);
     });
 
     it('should delete an event', async () => {
@@ -121,7 +176,6 @@ describe('Events API', () => {
 
         expect(response.status).toBe(200);
 
-        // Verify deletion
         const getResponse = await request(app)
             .get(`/item/${eventId}`)
             .set('Cookie', cookie);
@@ -130,24 +184,28 @@ describe('Events API', () => {
 });
 
 describe('Public Routes and Middleware', () => {
-    it('should redirect to login if not authenticated', async () => {
-        const response = await request(app)
-            .get('/events');
-        // The middleware renders "login-page" which has status 200 by default if using res.render
+    it('should return 401 JSON for unauthenticated API routes', async () => {
+        const response = await request(app).get('/items');
+        expect(response.status).toBe(401);
+        expect(response.body.error).toBe('Authentication required');
+    });
+
+    it('should render login page on /events if not authenticated', async () => {
+        const response = await request(app).get('/events');
         expect(response.status).toBe(200);
         expect(response.text).toContain('<title>Hobbyt - Login</title>');
     });
 
     it('should render login page on root if not authenticated', async () => {
-        const response = await request(app)
-            .get('/');
+        const response = await request(app).get('/');
         expect(response.status).toBe(200);
         expect(response.text).toContain('<title>Hobbyt - Login</title>');
     });
 
     it('should redirect to /events on root if authenticated', async () => {
         const loginResponse = await request(app)
-            .post('/login/admin/1234');
+            .post('/login')
+            .send({username: 'admin', password: '1234'});
         const cookie = loginResponse.headers['set-cookie'];
 
         const response = await request(app)

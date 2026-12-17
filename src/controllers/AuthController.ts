@@ -1,33 +1,45 @@
-import {Request, Response} from 'express';
+import {CookieOptions, Request, Response} from 'express';
 import {authService} from '../services/AuthService';
+
+function getSessionCookieOptions(req: Request): CookieOptions {
+    return {
+        maxAge: 3.6e+6,
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: req.secure,
+    };
+}
 
 export class AuthController {
     register(req: Request, res: Response) {
-        let username = req.params.username;
-        let password = req.params.password;
+        const {username, password} = req.body ?? {};
+        const result = authService.register(username, password);
 
-        if (authService.register(<string>username, <string>password)) {
-            console.log("Registration successful");
-            res.sendStatus(200);
+        if (result === 'created') {
+            res.status(201).json({message: 'Registration successful'});
+        } else if (result === 'duplicate') {
+            res.status(409).json({error: 'Username already exists'});
         } else {
-            console.log("user already exists");
-            res.sendStatus(500);
+            res.status(400).json({error: 'Username and password are required'});
         }
     }
 
     login(req: Request, res: Response) {
-        let username = req.params.username;
-        let password = req.params.password;
-        const uid = authService.login(<string>username, <string>password);
+        const {username, password} = req.body ?? {};
+        const sessionToken = authService.login(username, password);
 
-        if (uid) {
-            res.cookie('uid', uid, {maxAge: 3.6e+6});
-            console.log("user logged in = " + username);
-            res.sendStatus(200);
+        if (sessionToken) {
+            res.cookie('uid', sessionToken, getSessionCookieOptions(req));
+            res.status(200).json({message: 'Login successful'});
         } else {
-            console.log("user or password were not found");
-            res.sendStatus(500);
+            res.status(401).json({error: 'Invalid username or password'});
         }
+    }
+
+    logout(req: Request, res: Response) {
+        authService.logout(req.cookies?.uid);
+        res.clearCookie('uid', getSessionCookieOptions(req));
+        res.status(200).json({message: 'Logged out'});
     }
 }
 

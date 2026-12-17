@@ -1,9 +1,8 @@
-export function generateGuid(): string {
-    function uUidMaker(): string {
-        return Math.floor((1 + Math.random()) * 0x10000)
-            .toString(16)
-            .substring(1);
-    }
+import {randomUUID} from 'crypto';
 
-    return uUidMaker() + '-' + uUidMaker() + uUidMaker() + '-' + uUidMaker() + uUidMaker() + uUidMaker() + '-' + uUidMaker() + uUidMaker() + uUidMaker() + uUidMaker();
+/**
+ * Generates a cryptographically strong UUID v4 identifier.
+ */
+export function generateGuid(): string {
+    return randomUUID();
 }
