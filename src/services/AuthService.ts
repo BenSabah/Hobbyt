@@ -1,7 +1,7 @@
 import {randomBytes, scryptSync, timingSafeEqual} from 'crypto';
 import {Pool} from 'pg';
 import {ensureSchema, getPool, tableName} from '../db/postgres';
-import {User, UserRole} from '../models/User';
+import {User} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
 import {normalizeNonEmptyString} from '../utils/validation';
 
@@ -28,23 +28,15 @@ function verifyPassword(password: string, storedHash: string): boolean {
     return timingSafeEqual(keyBuf, derivedBuf);
 }
 
-function normalizeRole(role: unknown, uid: string): UserRole {
-    if (uid === '0' || role === 'admin') {
-        return 'admin';
-    }
-    return 'user';
-}
-
 /**
- * Manages user accounts and sessions using PostgreSQL (when DATABASE_URL is set)
- * or in-memory storage otherwise.
+ * Manages regular user accounts in PostgreSQL (or in-memory fallback) while
+ * keeping the single admin account purely in memory from environment variables.
  */
 export class AuthService {
     private readonly pool: Pool | null;
-    private readonly adminUsername: string | null;
-    private readonly adminPassword: string | null;
-    private users: User[];
-    private sessions: Map<string, {username: string; expiresAt: number}> = new Map();
+    private readonly adminUser: User | null;
+    private users: User[] = [];
+    private sessions: Map<string, {uid: string; expiresAt: number}> = new Map();
     private dbInitPromise: Promise<void> | null = null;
 
     constructor(
@@ -54,47 +46,22 @@ export class AuthService {
     ) {
         const cleanAdminUser = normalizeNonEmptyString(adminUsername);
         const rawAdminPass = typeof adminPassword === 'string' && adminPassword.length > 0 ? adminPassword : null;
-        this.adminUsername = cleanAdminUser;
-        this.adminPassword = rawAdminPass;
+        this.adminUser =
+            cleanAdminUser && rawAdminPass
+                ? {
+                      uid: '0',
+                      username: cleanAdminUser,
+                      passwordHash: hashPassword(rawAdminPass),
+                      role: 'admin',
+                  }
+                : null;
         this.pool = getPool(persist);
-
-        if (this.pool) {
-            this.users = [];
-            return;
-        }
-
-        if (cleanAdminUser && rawAdminPass) {
-            this.users = [
-                {
-                    uid: '0',
-                    username: cleanAdminUser,
-                    passwordHash: hashPassword(rawAdminPass),
-                    role: 'admin',
-                },
-            ];
-        } else {
-            this.users = [];
-        }
     }
 
     private async ensureDbReady(): Promise<Pool> {
         const activePool = this.pool!;
         if (!this.dbInitPromise) {
-            this.dbInitPromise = (async () => {
-                await ensureSchema(activePool);
-                if (this.adminUsername && this.adminPassword) {
-                    const adminHash = hashPassword(this.adminPassword);
-                    await activePool.query(
-                        `INSERT INTO ${tableName('users')} (uid, username, password_hash, role)
-                         VALUES ('0', $1, $2, 'admin')
-                         ON CONFLICT (uid) DO UPDATE
-                         SET username = EXCLUDED.username,
-                             password_hash = EXCLUDED.password_hash,
-                             role = 'admin'`,
-                        [this.adminUsername, adminHash],
-                    );
-                }
-            })().catch(err => {
+            this.dbInitPromise = ensureSchema(activePool).catch(err => {
                 this.dbInitPromise = null;
                 throw err;
             });
@@ -104,7 +71,7 @@ export class AuthService {
     }
 
     /**
-     * Registers a new standard user after validating credentials and uniqueness.
+     * Registers a new regular user after validating credentials and uniqueness.
      */
     async register(username: unknown, password: unknown): Promise<RegisterResult> {
         const cleanUsername = normalizeNonEmptyString(username);
@@ -112,14 +79,17 @@ export class AuthService {
         if (!cleanUsername || !rawPassword) {
             return 'invalid';
         }
+        if (this.adminUser && cleanUsername === this.adminUser.username) {
+            return 'duplicate';
+        }
 
         const passwordHash = hashPassword(rawPassword);
 
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query(
-                `INSERT INTO ${tableName('users')} (uid, username, password_hash, role)
-                 VALUES ($1, $2, $3, 'user')
+                `INSERT INTO ${tableName('users')} (uid, username, password_hash)
+                 VALUES ($1, $2, $3)
                  ON CONFLICT (username) DO NOTHING
                  RETURNING uid`,
                 [generateGuid(), cleanUsername, passwordHash],
@@ -140,11 +110,39 @@ export class AuthService {
     }
 
     /**
-     * Authenticates credentials and returns a new session token, or null on failure.
+     * Authenticates admin (in memory) or a regular user and returns a session token.
      */
     async login(username: unknown, password: unknown): Promise<string | null> {
         const cleanUsername = normalizeNonEmptyString(username);
         if (!cleanUsername || typeof password !== 'string' || password.length === 0) {
+            return null;
+        }
+
+        let matchedUid: string | null = null;
+        if (
+            this.adminUser &&
+            cleanUsername === this.adminUser.username &&
+            verifyPassword(password, this.adminUser.passwordHash)
+        ) {
+            matchedUid = this.adminUser.uid;
+        } else if (this.pool) {
+            const db = await this.ensureDbReady();
+            const result = await db.query<{uid: string; password_hash: string}>(
+                `SELECT uid, password_hash FROM ${tableName('users')} WHERE username = $1`,
+                [cleanUsername],
+            );
+            const row = result.rows[0];
+            if (row && verifyPassword(password, row.password_hash)) {
+                matchedUid = row.uid;
+            }
+        } else {
+            const user = this.users.find(u => u.username === cleanUsername);
+            if (user && verifyPassword(password, user.passwordHash)) {
+                matchedUid = user.uid;
+            }
+        }
+
+        if (!matchedUid) {
             return null;
         }
 
@@ -153,26 +151,14 @@ export class AuthService {
 
         if (this.pool) {
             const db = await this.ensureDbReady();
-            const result = await db.query<{username: string; password_hash: string}>(
-                `SELECT username, password_hash FROM ${tableName('users')} WHERE username = $1`,
-                [cleanUsername],
-            );
-            const row = result.rows[0];
-            if (!row || !verifyPassword(password, row.password_hash)) {
-                return null;
-            }
             await db.query(
-                `INSERT INTO ${tableName('sessions')} (token, username, expires_at) VALUES ($1, $2, $3)`,
-                [sessionToken, row.username, expiresAt],
+                `INSERT INTO ${tableName('sessions')} (token, uid, expires_at) VALUES ($1, $2, $3)`,
+                [sessionToken, matchedUid, expiresAt],
             );
             return sessionToken;
         }
 
-        const user = this.users.find(u => u.username === cleanUsername);
-        if (!user || !verifyPassword(password, user.passwordHash)) {
-            return null;
-        }
-        this.sessions.set(sessionToken, {username: user.username, expiresAt});
+        this.sessions.set(sessionToken, {uid: matchedUid, expiresAt});
         return sessionToken;
     }
 
@@ -201,32 +187,34 @@ export class AuthService {
 
         if (this.pool) {
             const db = await this.ensureDbReady();
-            const result = await db.query<{
-                uid: string;
-                username: string;
-                password_hash: string;
-                role: string;
-                expires_at: string;
-            }>(
-                `SELECT u.uid, u.username, u.password_hash, u.role, s.expires_at
-                 FROM ${tableName('sessions')} s
-                 JOIN ${tableName('users')} u ON u.username = s.username
-                 WHERE s.token = $1`,
+            const sessionRes = await db.query<{uid: string; expires_at: string}>(
+                `SELECT uid, expires_at FROM ${tableName('sessions')} WHERE token = $1`,
                 [sessionToken],
             );
-            const row = result.rows[0];
-            if (!row) {
+            const sessionRow = sessionRes.rows[0];
+            if (!sessionRow) {
                 return undefined;
             }
-            if (Number(row.expires_at) < Date.now()) {
+            if (Number(sessionRow.expires_at) < Date.now()) {
                 await db.query(`DELETE FROM ${tableName('sessions')} WHERE token = $1`, [sessionToken]);
                 return undefined;
             }
+            if (sessionRow.uid === '0') {
+                return this.adminUser ?? undefined;
+            }
+            const userRes = await db.query<{uid: string; username: string; password_hash: string}>(
+                `SELECT uid, username, password_hash FROM ${tableName('users')} WHERE uid = $1`,
+                [sessionRow.uid],
+            );
+            const userRow = userRes.rows[0];
+            if (!userRow) {
+                return undefined;
+            }
             return {
-                uid: row.uid,
-                username: row.username,
-                passwordHash: row.password_hash,
-                role: normalizeRole(row.role, row.uid),
+                uid: userRow.uid,
+                username: userRow.username,
+                passwordHash: userRow.password_hash,
+                role: 'user',
             };
         }
 
@@ -238,7 +226,10 @@ export class AuthService {
             this.sessions.delete(sessionToken);
             return undefined;
         }
-        return this.users.find(u => u.username === session.username);
+        if (session.uid === '0') {
+            return this.adminUser ?? undefined;
+        }
+        return this.users.find(u => u.uid === session.uid);
     }
 }
 

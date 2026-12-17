@@ -40,6 +40,10 @@ interface EventRow {
     owner_username: string | null;
 }
 
+function getAdminDisplayName(): string {
+    return process.env.ADMIN_USERNAME?.trim() || 'admin';
+}
+
 function mapEventRow(row: EventRow): Event {
     return {
         id: row.id,
@@ -49,7 +53,7 @@ function mapEventRow(row: EventRow): Event {
         activity: row.activity,
         img: row.img,
         ownerUid: row.owner_uid,
-        ownerUsername: row.owner_username ?? 'admin',
+        ownerUsername: row.owner_uid === '0' ? getAdminDisplayName() : (row.owner_username ?? 'unknown'),
     };
 }
 

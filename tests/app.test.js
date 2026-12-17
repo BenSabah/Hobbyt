@@ -248,6 +248,18 @@ describe('AuthService Environment Configuration', () => {
 
         expect(await emptyAuth.login('admin', '1234')).toBeNull();
     });
+
+    it('should prevent regular registration from claiming the in-memory admin username', async () => {
+        process.env.ADMIN_USERNAME = 'rootAdmin';
+        process.env.ADMIN_PASSWORD = 'rootPassword';
+        const auth = new AuthService();
+
+        expect(await auth.register('rootAdmin', 'anything')).toBe('duplicate');
+        expect(await auth.register('regularUser', 'userpass')).toBe('created');
+        const token = await auth.login('rootAdmin', 'rootPassword');
+        expect(token).not.toBeNull();
+        expect((await auth.isAuthenticated(token)).role).toBe('admin');
+    });
 });
 
 describe('PostgreSQL Schema Configuration', () => {
