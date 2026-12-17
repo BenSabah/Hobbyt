@@ -78,6 +78,7 @@ function createImagePreviewLink(url) {
     return anchor;
 }
 
+if (typeof document !== 'undefined') {
 document.addEventListener('DOMContentLoaded', () => {
     // Translate server UTC ISO 8601 timestamps into the user's browser locale/timezone
     document.querySelectorAll('.event-time').forEach(el => {
@@ -299,3 +300,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        parseDateValue,
+        formatIsoToLocal,
+        formatIsoToDatetimeLocal,
+        toUtcIsoString,
+        isValidHttpUrl,
+    };
+}

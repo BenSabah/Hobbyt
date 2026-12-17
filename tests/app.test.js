@@ -5,7 +5,9 @@ process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '1234';
 const request = require('supertest');
 const app = require('../src/app').default;
 const {AuthService} = require('../src/services/AuthService');
+const {eventService} = require('../src/services/EventService');
 const {getSchemaName, tableName} = require('../src/db/postgres');
+const {normalizeEventTime, normalizeHttpUrl, normalizeNonEmptyString} = require('../src/utils/validation');
 
 describe('Authentication API', () => {
     it('should register a new user', async () => {
@@ -22,11 +24,16 @@ describe('Authentication API', () => {
         expect(response.status).toBe(400);
     });
 
-    it('should not register an existing user', async () => {
-        const response = await request(app)
+    it('should not register an existing user (admin or regular user)', async () => {
+        const adminDup = await request(app)
             .post('/register')
             .send({username: 'admin', password: '1234'});
-        expect(response.status).toBe(409);
+        expect(adminDup.status).toBe(409);
+
+        const userDup = await request(app)
+            .post('/register')
+            .send({username: 'testuser', password: 'password123'});
+        expect(userDup.status).toBe(409);
     });
 
     it('should login a valid user with HttpOnly cookie', async () => {
@@ -38,11 +45,16 @@ describe('Authentication API', () => {
         expect(response.headers['set-cookie'][0]).toContain('HttpOnly');
     });
 
-    it('should not login with invalid credentials', async () => {
-        const response = await request(app)
+    it('should not login with invalid or empty credentials', async () => {
+        const wrongPass = await request(app)
             .post('/login')
             .send({username: 'admin', password: 'wrongpass'});
-        expect(response.status).toBe(401);
+        expect(wrongPass.status).toBe(401);
+
+        const emptyCreds = await request(app)
+            .post('/login')
+            .send({username: '   ', password: ''});
+        expect(emptyCreds.status).toBe(401);
     });
 
     it('should invalidate session on logout', async () => {
@@ -88,6 +100,26 @@ describe('Authentication API', () => {
 
         expect((await request(app).get('/items').set('Cookie', firstUserCookie)).status).toBe(401);
         expect((await request(app).get('/items').set('Cookie', secondUserCookie)).status).toBe(200);
+    });
+
+    it('should expire admin and regular user sessions after TTL', async () => {
+        const auth = new AuthService('admin', '1234', false);
+        await auth.register('expuser', 'pass');
+
+        const baseNow = 1700000000000;
+        const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(baseNow);
+        try {
+            const adminToken = await auth.login('admin', '1234');
+            const userToken = await auth.login('expuser', 'pass');
+            expect(await auth.isAuthenticated(adminToken)).toBeDefined();
+            expect(await auth.isAuthenticated(userToken)).toBeDefined();
+
+            nowSpy.mockReturnValue(baseNow + 3.6e+6 + 1);
+            expect(await auth.isAuthenticated(adminToken)).toBeUndefined();
+            expect(await auth.isAuthenticated(userToken)).toBeUndefined();
+        } finally {
+            nowSpy.mockRestore();
+        }
     });
 });
 
@@ -230,21 +262,38 @@ describe('Events API', () => {
         expect(getResponse.body.time).toBe('2026-12-25T20:00:00.000Z');
     });
 
-    it('should reject updating an event with invalid fields', async () => {
+    it('should reject updating an event with invalid, missing, or non-Z fields', async () => {
         const itemsResponse = await request(app)
             .get('/items')
             .set('Cookie', cookie);
         const event = itemsResponse.body[0];
 
-        const response = await request(app)
+        const badNameAndImg = await request(app)
             .put('/item/')
             .set('Cookie', cookie)
             .send({id: event.id, name: '   ', img: 'javascript:alert(1)'});
+        expect(badNameAndImg.status).toBe(400);
 
-        expect(response.status).toBe(400);
+        const nonZTime = await request(app)
+            .put('/item/')
+            .set('Cookie', cookie)
+            .send({id: event.id, time: '2026-12-25T20:00:00+02:00'});
+        expect(nonZTime.status).toBe(400);
+
+        const missingId = await request(app)
+            .put('/item/')
+            .set('Cookie', cookie)
+            .send({name: 'No ID'});
+        expect(missingId.status).toBe(400);
+
+        const notFoundPut = await request(app)
+            .put('/item/')
+            .set('Cookie', cookie)
+            .send({id: '99999', name: 'Missing Event'});
+        expect(notFoundPut.status).toBe(404);
     });
 
-    it('should delete an event', async () => {
+    it('should delete an event and return 404 for non-existent deletes', async () => {
         const itemsResponse = await request(app)
             .get('/items')
             .set('Cookie', cookie);
@@ -260,14 +309,20 @@ describe('Events API', () => {
             .get(`/item/${eventId}`)
             .set('Cookie', cookie);
         expect(getResponse.status).toBe(404);
+
+        const deleteMissing = await request(app)
+            .delete('/item/99999')
+            .set('Cookie', cookie);
+        expect(deleteMissing.status).toBe(404);
     });
 });
 
-describe('Public Routes and Middleware', () => {
+describe('Public Routes, Middleware, and Error Handling', () => {
     it('should return 401 JSON for unauthenticated API routes', async () => {
-        const response = await request(app).get('/items');
-        expect(response.status).toBe(401);
-        expect(response.body.error).toBe('Authentication required');
+        expect((await request(app).get('/items')).status).toBe(401);
+        expect((await request(app).post('/item/').send({})).status).toBe(401);
+        expect((await request(app).put('/item/').send({})).status).toBe(401);
+        expect((await request(app).delete('/item/0')).status).toBe(401);
     });
 
     it('should render login page on /events if not authenticated', async () => {
@@ -282,17 +337,67 @@ describe('Public Routes and Middleware', () => {
         expect(response.text).toContain('<title>Hobbyt - Login</title>');
     });
 
-    it('should redirect to /events on root if authenticated', async () => {
+    it('should redirect to /events on root and return 404 on unknown routes if authenticated', async () => {
         const loginResponse = await request(app)
             .post('/login')
             .send({username: 'admin', password: '1234'});
         const cookie = loginResponse.headers['set-cookie'];
 
-        const response = await request(app)
+        const rootRes = await request(app)
             .get('/')
             .set('Cookie', cookie);
-        expect(response.status).toBe(302);
-        expect(response.headers.location).toBe('/events');
+        expect(rootRes.status).toBe(302);
+        expect(rootRes.headers.location).toBe('/events');
+
+        const notFoundRes = await request(app)
+            .get('/unknown-route')
+            .set('Cookie', cookie);
+        expect(notFoundRes.status).toBe(404);
+    });
+
+    it('should return 500 JSON from global error handler when a route throws', async () => {
+        const loginResponse = await request(app)
+            .post('/login')
+            .send({username: 'admin', password: '1234'});
+        const cookie = loginResponse.headers['set-cookie'];
+
+        const spy = jest.spyOn(eventService, 'getAll').mockRejectedValueOnce(new Error('DB down'));
+        const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const response = await request(app)
+                .get('/items')
+                .set('Cookie', cookie);
+            expect(response.status).toBe(500);
+            expect(response.body.error).toBe('Internal server error');
+        } finally {
+            spy.mockRestore();
+            errSpy.mockRestore();
+        }
+    });
+});
+
+describe('Validation Helpers', () => {
+    it('should validate non-empty strings', () => {
+        expect(normalizeNonEmptyString('  hello  ')).toBe('hello');
+        expect(normalizeNonEmptyString('   ')).toBeNull();
+        expect(normalizeNonEmptyString(123)).toBeNull();
+    });
+
+    it('should validate http and https URLs only', () => {
+        expect(normalizeHttpUrl('https://example.com/pic.png')).toBe('https://example.com/pic.png');
+        expect(normalizeHttpUrl('http://example.com/pic.png')).toBe('http://example.com/pic.png');
+        expect(normalizeHttpUrl('ftp://example.com/pic.png')).toBeNull();
+        expect(normalizeHttpUrl('not-a-url')).toBeNull();
+        expect(normalizeHttpUrl('data:text/html,hi')).toBeNull();
+    });
+
+    it('should enforce strict UTC ISO 8601 Z timestamps and reject rollover dates', () => {
+        expect(normalizeEventTime('2026-12-20T17:30Z')).toBe('2026-12-20T17:30:00.000Z');
+        expect(normalizeEventTime('2026-12-20T17:30:45Z')).toBe('2026-12-20T17:30:45.000Z');
+        expect(normalizeEventTime('2026-02-31T12:00:00.000Z')).toBeNull();
+        expect(normalizeEventTime('2026-04-31T12:00:00Z')).toBeNull();
+        expect(normalizeEventTime('2026-12-20T17:30:00+02:00')).toBeNull();
+        expect(normalizeEventTime(1798000000000)).toBeNull();
     });
 });
 
