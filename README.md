@@ -37,10 +37,13 @@ The server listens on `process.env.PORT` or defaults to **port 8080**. Open `htt
 
 ### Environment Variables
 
+Copy `.env.example` to `.env` for local development and fill in your values (the same variables configured in Render):
+
 - `PORT` — HTTP port (defaults to `8080`)
-- `ADMIN_USERNAME` — Seeded admin username (defaults to `admin`)
-- `ADMIN_PASSWORD` — Seeded admin password (defaults to `1234`)
-- `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase Session Pooler URI) for persistent users, events, and sessions
+- `NODE_ENV` — `development` locally, `production` on Render
+- `ADMIN_USERNAME` — Seeded admin username (required on server startup)
+- `ADMIN_PASSWORD` — Seeded admin password (required on server startup)
+- `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase Session Pooler URI; required on server startup)
 - `DB_SCHEMA` — PostgreSQL schema name used to isolate tables per project (defaults to `hobbyt`)
 
 ### Building & Testing
@@ -56,7 +59,7 @@ npm test
 ## Usage
 
 1. Open `http://localhost:8080` to reach the login and registration page.
-2. Register a new account by entering a username and password and clicking **Register Now**, then click **Login** (or log in directly with the seeded demo account: username `admin`, password `1234`).
+2. Register a new account by entering a username and password and clicking **Register Now**, then click **Login** (or log in with your configured `ADMIN_USERNAME` / `ADMIN_PASSWORD`).
 3. On the `/events` page:
    - **Add an event** using the form on the left (Activity Type, Event Name, Location, Image URL).
    - **Edit an event** inline by clicking the pencil icon, updating the fields, and clicking the save icon (available for your own events, or all events as `admin`).

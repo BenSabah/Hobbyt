@@ -1,3 +1,6 @@
+process.env.ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
+process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '1234';
+
 const request = require('supertest');
 const app = require('../src/app').default;
 const {AuthService} = require('../src/services/AuthService');
@@ -235,6 +238,14 @@ describe('AuthService Environment Configuration', () => {
 
         expect(await customAuth.login('admin', '1234')).toBeNull();
         expect(await customAuth.login('customAdmin', 'superSecretPassword')).not.toBeNull();
+    });
+
+    it('should not seed a default admin account when env vars are missing', async () => {
+        delete process.env.ADMIN_USERNAME;
+        delete process.env.ADMIN_PASSWORD;
+        const emptyAuth = new AuthService();
+
+        expect(await emptyAuth.login('admin', '1234')).toBeNull();
     });
 });
 

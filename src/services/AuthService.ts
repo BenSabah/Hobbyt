@@ -41,29 +41,40 @@ function normalizeRole(role: unknown, uid: string): UserRole {
  */
 export class AuthService {
     private readonly pool: Pool | null;
-    private readonly adminUsername: string;
-    private readonly adminPassword: string;
+    private readonly adminUsername: string | null;
+    private readonly adminPassword: string | null;
     private users: User[];
     private sessions: Map<string, {username: string; expiresAt: number}> = new Map();
     private dbInitPromise: Promise<void> | null = null;
 
     constructor(
-        adminUsername: string = process.env.ADMIN_USERNAME || 'admin',
-        adminPassword: string = process.env.ADMIN_PASSWORD || '1234',
+        adminUsername: string | undefined = process.env.ADMIN_USERNAME,
+        adminPassword: string | undefined = process.env.ADMIN_PASSWORD,
         persist: boolean = process.env.NODE_ENV !== 'test',
     ) {
-        this.adminUsername = adminUsername;
-        this.adminPassword = adminPassword;
+        const cleanAdminUser = normalizeNonEmptyString(adminUsername);
+        const rawAdminPass = typeof adminPassword === 'string' && adminPassword.length > 0 ? adminPassword : null;
+        this.adminUsername = cleanAdminUser;
+        this.adminPassword = rawAdminPass;
         this.pool = getPool(persist);
 
-        const defaultAdmin: User = {
-            uid: '0',
-            username: adminUsername,
-            passwordHash: hashPassword(adminPassword),
-            role: 'admin',
-        };
+        if (this.pool) {
+            this.users = [];
+            return;
+        }
 
-        this.users = this.pool ? [] : [defaultAdmin];
+        if (cleanAdminUser && rawAdminPass) {
+            this.users = [
+                {
+                    uid: '0',
+                    username: cleanAdminUser,
+                    passwordHash: hashPassword(rawAdminPass),
+                    role: 'admin',
+                },
+            ];
+        } else {
+            this.users = [];
+        }
     }
 
     private async ensureDbReady(): Promise<Pool> {
@@ -71,16 +82,18 @@ export class AuthService {
         if (!this.dbInitPromise) {
             this.dbInitPromise = (async () => {
                 await ensureSchema(activePool);
-                const adminHash = hashPassword(this.adminPassword);
-                await activePool.query(
-                    `INSERT INTO ${tableName('users')} (uid, username, password_hash, role)
-                     VALUES ('0', $1, $2, 'admin')
-                     ON CONFLICT (uid) DO UPDATE
-                     SET username = EXCLUDED.username,
-                         password_hash = EXCLUDED.password_hash,
-                         role = 'admin'`,
-                    [this.adminUsername, adminHash],
-                );
+                if (this.adminUsername && this.adminPassword) {
+                    const adminHash = hashPassword(this.adminPassword);
+                    await activePool.query(
+                        `INSERT INTO ${tableName('users')} (uid, username, password_hash, role)
+                         VALUES ('0', $1, $2, 'admin')
+                         ON CONFLICT (uid) DO UPDATE
+                         SET username = EXCLUDED.username,
+                             password_hash = EXCLUDED.password_hash,
+                             role = 'admin'`,
+                        [this.adminUsername, adminHash],
+                    );
+                }
             })().catch(err => {
                 this.dbInitPromise = null;
                 throw err;
