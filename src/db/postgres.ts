@@ -80,8 +80,8 @@ export async function ensureSchema(targetPool: Pool): Promise<void> {
                     owner_uid TEXT NOT NULL DEFAULT '0'
                 );
                 CREATE TABLE IF NOT EXISTS ${sessionsTable} (
-                    token TEXT PRIMARY KEY,
-                    uid TEXT NOT NULL,
+                    uid TEXT PRIMARY KEY,
+                    token TEXT UNIQUE NOT NULL,
                     expires_at BIGINT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS ${metaTable} (
