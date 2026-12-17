@@ -197,13 +197,9 @@ export class EventService {
     }
 
     /**
-     * Validates provided fields and updates an existing event when authorized.
+     * Fetches an event by id and verifies that the actor owns it (or is admin).
      */
-    async update(
-        id: string,
-        eventData: Record<string, unknown>,
-        actor: User,
-    ): Promise<Event | 'not_found' | 'forbidden' | 'invalid'> {
+    async authorizeModify(id: string, actor: User): Promise<Event | 'not_found' | 'forbidden'> {
         const event = await this.getById(id);
         if (!event) {
             return 'not_found';
@@ -211,6 +207,22 @@ export class EventService {
         if (!canModifyEvent(event, actor)) {
             return 'forbidden';
         }
+        return event;
+    }
+
+    /**
+     * Validates provided fields and updates an existing event when authorized.
+     */
+    async update(
+        id: string,
+        eventData: Record<string, unknown>,
+        actor: User,
+    ): Promise<Event | 'not_found' | 'forbidden' | 'invalid'> {
+        const authorized = await this.authorizeModify(id, actor);
+        if (authorized === 'not_found' || authorized === 'forbidden') {
+            return authorized;
+        }
+        const event = authorized;
 
         const nextName = eventData.name !== undefined ? normalizeNonEmptyString(eventData.name) : event.name;
         const nextLocation = eventData.location !== undefined ? normalizeNonEmptyString(eventData.location) : event.location;
@@ -249,12 +261,9 @@ export class EventService {
     }
 
     async delete(id: string, actor: User): Promise<'deleted' | 'not_found' | 'forbidden'> {
-        const event = await this.getById(id);
-        if (!event) {
-            return 'not_found';
-        }
-        if (!canModifyEvent(event, actor)) {
-            return 'forbidden';
+        const authorized = await this.authorizeModify(id, actor);
+        if (authorized === 'not_found' || authorized === 'forbidden') {
+            return authorized;
         }
 
         if (this.pool) {

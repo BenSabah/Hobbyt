@@ -7,6 +7,19 @@ function getCurrentUser(res: Response): User {
     return res.locals.user as User;
 }
 
+function handleOwnershipFailure(
+    result: 'not_found' | 'forbidden',
+    res: Response,
+    next: NextFunction,
+    forbiddenMessage: string,
+): void {
+    if (result === 'not_found') {
+        next();
+    } else {
+        res.status(403).json({error: forbiddenMessage});
+    }
+}
+
 export class EventController {
     async getEventsPage(_req: Request, res: Response) {
         const events = await eventService.getAll();
@@ -48,14 +61,11 @@ export class EventController {
             res.status(400).json({error: 'Invalid event id'});
             return;
         }
-        const currentUser = getCurrentUser(res);
-        const result = await eventService.delete(id, currentUser);
+        const result = await eventService.delete(id, getCurrentUser(res));
         if (result === 'deleted') {
             res.sendStatus(200);
-        } else if (result === 'forbidden') {
-            res.status(403).json({error: 'You can only delete your own events'});
         } else {
-            next();
+            handleOwnershipFailure(result, res, next, 'You can only delete your own events');
         }
     }
 
@@ -65,12 +75,10 @@ export class EventController {
             res.status(400).json({error: 'Event id is required'});
             return;
         }
-        const currentUser = getCurrentUser(res);
-        const result = await eventService.update(id, req.body ?? {}, currentUser);
-        if (result === 'not_found') {
-            next();
-        } else if (result === 'forbidden') {
-            res.status(403).json({error: 'You can only edit your own events'});
+        const {name, location, activity, img, time} = req.body ?? {};
+        const result = await eventService.update(id, {name, location, activity, img, time}, getCurrentUser(res));
+        if (result === 'not_found' || result === 'forbidden') {
+            handleOwnershipFailure(result, res, next, 'You can only edit your own events');
         } else if (result === 'invalid') {
             res.status(400).json({error: 'Event fields must be valid non-empty strings, valid date/time, and http(s) img URL'});
         } else {
