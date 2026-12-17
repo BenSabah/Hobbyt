@@ -11,9 +11,9 @@ function getSessionCookieOptions(req: Request): CookieOptions {
 }
 
 export class AuthController {
-    register(req: Request, res: Response) {
+    async register(req: Request, res: Response) {
         const {username, password} = req.body ?? {};
-        const result = authService.register(username, password);
+        const result = await authService.register(username, password);
 
         if (result === 'created') {
             res.status(201).json({message: 'Registration successful'});
@@ -24,9 +24,9 @@ export class AuthController {
         }
     }
 
-    login(req: Request, res: Response) {
+    async login(req: Request, res: Response) {
         const {username, password} = req.body ?? {};
-        const sessionToken = authService.login(username, password);
+        const sessionToken = await authService.login(username, password);
 
         if (sessionToken) {
             res.cookie('uid', sessionToken, getSessionCookieOptions(req));
@@ -36,8 +36,8 @@ export class AuthController {
         }
     }
 
-    logout(req: Request, res: Response) {
-        authService.logout(req.cookies?.uid);
+    async logout(req: Request, res: Response) {
+        await authService.logout(req.cookies?.uid);
         res.clearCookie('uid', getSessionCookieOptions(req));
         res.status(200).json({message: 'Logged out'});
     }

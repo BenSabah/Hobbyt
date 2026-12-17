@@ -1,3 +1,5 @@
+import {Pool} from 'pg';
+import {ensureSchema, getPool} from '../db/postgres';
 import {Event} from '../models/Event';
 import {generateGuid} from '../utils/idGenerator';
 import {JsonStore} from '../utils/jsonStore';
@@ -23,30 +25,100 @@ const DEFAULT_EVENTS: Event[] = [
     },
 ];
 
+interface EventRow {
+    id: string;
+    name: string;
+    time: string | number;
+    location: string;
+    activity: string;
+    img: string;
+}
+
+function mapEventRow(row: EventRow): Event {
+    return {
+        id: row.id,
+        name: row.name,
+        time: Number(row.time),
+        location: row.location,
+        activity: row.activity,
+        img: row.img,
+    };
+}
+
 /**
- * Manages hobby events with validation and optional JSON file persistence.
+ * Manages hobby events using PostgreSQL (when DATABASE_URL is set)
+ * or local JSON/in-memory storage otherwise.
  */
 export class EventService {
+    private readonly pool: Pool | null;
     private readonly store: JsonStore<Event[]>;
     private events: Event[];
+    private dbInitPromise: Promise<void> | null = null;
 
     constructor(persist: boolean = process.env.NODE_ENV !== 'test') {
-        this.store = new JsonStore<Event[]>('events.json', persist);
-        this.events = this.store.load([...DEFAULT_EVENTS]);
+        this.pool = getPool(persist);
+        this.store = new JsonStore<Event[]>('events.json', persist && !this.pool);
+        this.events = this.pool ? [] : this.store.load([...DEFAULT_EVENTS]);
     }
 
-    getAll(): Event[] {
+    private async ensureDbReady(): Promise<Pool> {
+        const activePool = this.pool!;
+        if (!this.dbInitPromise) {
+            this.dbInitPromise = (async () => {
+                await ensureSchema(activePool);
+                const meta = await activePool.query(
+                    "SELECT value FROM app_meta WHERE key = 'events_seeded'",
+                );
+                if ((meta.rowCount ?? 0) === 0) {
+                    for (const ev of DEFAULT_EVENTS) {
+                        await activePool.query(
+                            `INSERT INTO events (id, name, time, location, activity, img)
+                             VALUES ($1, $2, $3, $4, $5, $6)
+                             ON CONFLICT (id) DO NOTHING`,
+                            [ev.id, ev.name, ev.time, ev.location, ev.activity, ev.img],
+                        );
+                    }
+                    await activePool.query(
+                        "INSERT INTO app_meta (key, value) VALUES ('events_seeded', '1') ON CONFLICT (key) DO NOTHING",
+                    );
+                }
+            })().catch(err => {
+                this.dbInitPromise = null;
+                throw err;
+            });
+        }
+        await this.dbInitPromise;
+        return activePool;
+    }
+
+    async getAll(): Promise<Event[]> {
+        if (this.pool) {
+            const db = await this.ensureDbReady();
+            const result = await db.query<EventRow>(
+                'SELECT id, name, time, location, activity, img FROM events ORDER BY time DESC',
+            );
+            return result.rows.map(mapEventRow);
+        }
         return this.events;
     }
 
-    getById(id: string): Event | undefined {
+    async getById(id: string): Promise<Event | undefined> {
+        if (this.pool) {
+            const db = await this.ensureDbReady();
+            const result = await db.query<EventRow>(
+                'SELECT id, name, time, location, activity, img FROM events WHERE id = $1',
+                [id],
+            );
+            const row = result.rows[0];
+            return row ? mapEventRow(row) : undefined;
+        }
         return this.events.find(e => e.id === id);
     }
 
     /**
      * Validates and creates a new event, returning null if any required field is invalid.
      */
-    create(eventData: Record<string, unknown>): Event | null {
+    async create(eventData: Record<string, unknown>): Promise<Event | null> {
         const name = normalizeNonEmptyString(eventData.name);
         const location = normalizeNonEmptyString(eventData.location);
         const activity = normalizeNonEmptyString(eventData.activity);
@@ -64,6 +136,17 @@ export class EventService {
             img,
             time: generateTimeStamp(),
         };
+
+        if (this.pool) {
+            const db = await this.ensureDbReady();
+            await db.query(
+                `INSERT INTO events (id, name, time, location, activity, img)
+                 VALUES ($1, $2, $3, $4, $5, $6)`,
+                [newEvent.id, newEvent.name, newEvent.time, newEvent.location, newEvent.activity, newEvent.img],
+            );
+            return newEvent;
+        }
+
         this.events.unshift(newEvent);
         this.store.save(this.events);
         return newEvent;
@@ -71,10 +154,9 @@ export class EventService {
 
     /**
      * Validates provided fields and updates an existing event.
-     * Returns `'not_found'` when the id does not exist, or `'invalid'` on bad field values.
      */
-    update(id: string, eventData: Record<string, unknown>): Event | 'not_found' | 'invalid' {
-        const event = this.getById(id);
+    async update(id: string, eventData: Record<string, unknown>): Promise<Event | 'not_found' | 'invalid'> {
+        const event = await this.getById(id);
         if (!event) {
             return 'not_found';
         }
@@ -88,16 +170,42 @@ export class EventService {
             return 'invalid';
         }
 
+        const updatedTime = generateTimeStamp();
+
+        if (this.pool) {
+            const db = await this.ensureDbReady();
+            await db.query(
+                `UPDATE events
+                 SET name = $2, location = $3, activity = $4, img = $5, time = $6
+                 WHERE id = $1`,
+                [id, nextName, nextLocation, nextActivity, nextImg, updatedTime],
+            );
+            return {
+                id,
+                name: nextName,
+                location: nextLocation,
+                activity: nextActivity,
+                img: nextImg,
+                time: updatedTime,
+            };
+        }
+
         event.name = nextName;
         event.location = nextLocation;
         event.activity = nextActivity;
         event.img = nextImg;
-        event.time = generateTimeStamp();
+        event.time = updatedTime;
         this.store.save(this.events);
         return event;
     }
 
-    delete(id: string): boolean {
+    async delete(id: string): Promise<boolean> {
+        if (this.pool) {
+            const db = await this.ensureDbReady();
+            const result = await db.query('DELETE FROM events WHERE id = $1', [id]);
+            return (result.rowCount ?? 0) > 0;
+        }
+
         const index = this.events.findIndex(e => e.id === id);
         if (index !== -1) {
             this.events.splice(index, 1);

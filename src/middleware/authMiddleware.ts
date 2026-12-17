@@ -7,13 +7,13 @@ function isApiPath(reqPath: string): boolean {
     return reqPath === '/items' || reqPath === '/item' || reqPath.startsWith('/item/');
 }
 
-export function authMiddleware(req: Request, res: Response, next: NextFunction) {
+export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
     if (PUBLIC_PATHS.has(req.path)) {
         return next();
     }
 
     const cookieUid = req.cookies?.uid;
-    const authenticatedUser = authService.isAuthenticated(cookieUid);
+    const authenticatedUser = await authService.isAuthenticated(cookieUid);
 
     if (authenticatedUser) {
         if (req.path === '/') {
