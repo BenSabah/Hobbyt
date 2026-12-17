@@ -50,7 +50,7 @@ export class AuthService {
     constructor(
         adminUsername: string | undefined = process.env.ADMIN_USERNAME,
         adminPassword: string | undefined = process.env.ADMIN_PASSWORD,
-        persist: boolean = process.env.NODE_ENV !== 'test',
+        persist: boolean = true,
     ) {
         const cleanAdminUser = normalizeNonEmptyString(adminUsername);
         const rawAdminPass = typeof adminPassword === 'string' && adminPassword.length > 0 ? adminPassword : null;

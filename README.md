@@ -40,7 +40,6 @@ The server listens on `process.env.PORT` or defaults to **port 8080**. Open `htt
 Copy `.env.example` to `.env` for local development and fill in your values (the same variables configured in Render):
 
 - `PORT` — HTTP port (defaults to `8080`)
-- `NODE_ENV` — `development` locally, `production` on Render
 - `ADMIN_USERNAME` — Seeded admin username (required on server startup)
 - `ADMIN_PASSWORD` — Seeded admin password (required on server startup)
 - `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase Session Pooler URI; required on server startup)
@@ -112,7 +111,7 @@ Hobbyt/
 
 ## Notes
 
-- **Persistence**: When `DATABASE_URL` is set (outside `NODE_ENV=test`), users, events, and sessions are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). Otherwise, data is kept in memory.
+- **Persistence**: When `DATABASE_URL` is set, users, events, and sessions are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). Otherwise, data is kept in memory.
 
 ## License
 
