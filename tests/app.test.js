@@ -110,12 +110,12 @@ describe('Events API', () => {
         expect(response.body.length).toBeGreaterThan(0);
     });
 
-    it('should create a new event and normalize time to UTC ISO 8601 Z', async () => {
+    it('should create a new event with UTC ISO 8601 Z time', async () => {
         const newEvent = {
             name: 'Test Event',
             location: 'Test Location',
             activity: 'Test Activity',
-            time: '2026-12-20T19:30:00+02:00',
+            time: '2026-12-20T17:30:00.000Z',
             img: 'http://test.com/image.jpg',
         };
         const response = await request(app)
@@ -134,7 +134,7 @@ describe('Events API', () => {
         expect(itemsResponse.body[0].time).toBe('2026-12-20T17:30:00.000Z');
     });
 
-    it('should reject creating an event with an invalid image URL or missing date/time', async () => {
+    it('should reject creating an event with non-Z time, missing time, or invalid image URL', async () => {
         const badImgRes = await request(app)
             .post('/item/')
             .set('Cookie', cookie)
@@ -142,21 +142,46 @@ describe('Events API', () => {
                 name: 'Bad Event',
                 location: 'Somewhere',
                 activity: 'Testing',
-                time: 1798000000000,
+                time: '2026-12-20T17:30:00.000Z',
                 img: 'javascript:alert(1)',
             });
         expect(badImgRes.status).toBe(400);
 
-        const missingTimeRes = await request(app)
+        const offsetTimeRes = await request(app)
             .post('/item/')
             .set('Cookie', cookie)
             .send({
-                name: 'Missing Time Event',
+                name: 'Offset Time Event',
                 location: 'Somewhere',
                 activity: 'Testing',
+                time: '2026-12-20T19:30:00+02:00',
                 img: 'https://example.com/img.jpg',
             });
-        expect(missingTimeRes.status).toBe(400);
+        expect(offsetTimeRes.status).toBe(400);
+
+        const localNoZRes = await request(app)
+            .post('/item/')
+            .set('Cookie', cookie)
+            .send({
+                name: 'No Z Time Event',
+                location: 'Somewhere',
+                activity: 'Testing',
+                time: '2026-12-20T19:30',
+                img: 'https://example.com/img.jpg',
+            });
+        expect(localNoZRes.status).toBe(400);
+
+        const epochTimeRes = await request(app)
+            .post('/item/')
+            .set('Cookie', cookie)
+            .send({
+                name: 'Epoch Time Event',
+                location: 'Somewhere',
+                activity: 'Testing',
+                time: 1798000000000,
+                img: 'https://example.com/img.jpg',
+            });
+        expect(epochTimeRes.status).toBe(400);
     });
 
     it('should get a single event by id', async () => {
@@ -366,7 +391,7 @@ describe('Event Ownership and Admin Permissions', () => {
                 name: 'Alice Meetup',
                 location: 'Tel Aviv',
                 activity: 'Board Games',
-                time: 1798500000000,
+                time: '2026-12-22T18:00:00.000Z',
                 img: 'https://example.com/alice.jpg',
             });
         expect(createRes.status).toBe(302);
