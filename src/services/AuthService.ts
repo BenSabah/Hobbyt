@@ -1,6 +1,6 @@
 import {randomBytes, scryptSync, timingSafeEqual} from 'crypto';
 import {Pool} from 'pg';
-import {ensureSchema, getPool} from '../db/postgres';
+import {ensureSchema, getPool, tableName} from '../db/postgres';
 import {User} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
 import {JsonStore} from '../utils/jsonStore';
@@ -81,7 +81,7 @@ export class AuthService {
                 await ensureSchema(activePool);
                 const adminHash = hashPassword(this.adminPassword);
                 await activePool.query(
-                    `INSERT INTO users (uid, username, password_hash)
+                    `INSERT INTO ${tableName('users')} (uid, username, password_hash)
                      VALUES ('0', $1, $2)
                      ON CONFLICT (uid) DO UPDATE
                      SET username = EXCLUDED.username,
@@ -112,7 +112,7 @@ export class AuthService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query(
-                `INSERT INTO users (uid, username, password_hash)
+                `INSERT INTO ${tableName('users')} (uid, username, password_hash)
                  VALUES ($1, $2, $3)
                  ON CONFLICT (username) DO NOTHING
                  RETURNING uid`,
@@ -148,7 +148,7 @@ export class AuthService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query<{username: string; password_hash: string}>(
-                'SELECT username, password_hash FROM users WHERE username = $1',
+                `SELECT username, password_hash FROM ${tableName('users')} WHERE username = $1`,
                 [cleanUsername],
             );
             const row = result.rows[0];
@@ -156,7 +156,7 @@ export class AuthService {
                 return null;
             }
             await db.query(
-                'INSERT INTO sessions (token, username, expires_at) VALUES ($1, $2, $3)',
+                `INSERT INTO ${tableName('sessions')} (token, username, expires_at) VALUES ($1, $2, $3)`,
                 [sessionToken, row.username, expiresAt],
             );
             return sessionToken;
@@ -179,7 +179,7 @@ export class AuthService {
         }
         if (this.pool) {
             const db = await this.ensureDbReady();
-            await db.query('DELETE FROM sessions WHERE token = $1', [sessionToken]);
+            await db.query(`DELETE FROM ${tableName('sessions')} WHERE token = $1`, [sessionToken]);
             return;
         }
         this.sessions.delete(sessionToken);
@@ -202,8 +202,8 @@ export class AuthService {
                 expires_at: string;
             }>(
                 `SELECT u.uid, u.username, u.password_hash, s.expires_at
-                 FROM sessions s
-                 JOIN users u ON u.username = s.username
+                 FROM ${tableName('sessions')} s
+                 JOIN ${tableName('users')} u ON u.username = s.username
                  WHERE s.token = $1`,
                 [sessionToken],
             );
@@ -212,7 +212,7 @@ export class AuthService {
                 return undefined;
             }
             if (Number(row.expires_at) < Date.now()) {
-                await db.query('DELETE FROM sessions WHERE token = $1', [sessionToken]);
+                await db.query(`DELETE FROM ${tableName('sessions')} WHERE token = $1`, [sessionToken]);
                 return undefined;
             }
             return {

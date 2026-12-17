@@ -1,5 +1,7 @@
 import {Pool} from 'pg';
 
+const VALID_SCHEMA_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/;
+
 let pool: Pool | null = null;
 let schemaReadyPromise: Promise<void> | null = null;
 
@@ -8,6 +10,25 @@ function shouldUseSsl(connectionString: string): boolean {
         return false;
     }
     return !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1');
+}
+
+/**
+ * Returns the validated PostgreSQL schema name from DB_SCHEMA (defaults to "hobbyt").
+ */
+export function getSchemaName(): string {
+    const raw = process.env.DB_SCHEMA?.trim() || 'hobbyt';
+    if (!VALID_SCHEMA_RE.test(raw)) {
+        throw new Error(`Invalid DB_SCHEMA name: "${raw}"`);
+    }
+    return raw;
+}
+
+/**
+ * Returns a safely quoted schema-qualified table identifier.
+ */
+export function tableName(table: 'users' | 'events' | 'sessions' | 'app_meta'): string {
+    const schema = getSchemaName();
+    return `"${schema}"."${table}"`;
 }
 
 /**
@@ -31,18 +52,25 @@ export function getPool(useDatabase: boolean = process.env.NODE_ENV !== 'test'):
 }
 
 /**
- * Ensures required PostgreSQL tables exist once per pool lifecycle.
+ * Ensures the configured PostgreSQL schema and required tables exist once per pool lifecycle.
  */
 export async function ensureSchema(targetPool: Pool): Promise<void> {
     if (!schemaReadyPromise) {
         schemaReadyPromise = (async () => {
+            const schema = getSchemaName();
+            const usersTable = tableName('users');
+            const eventsTable = tableName('events');
+            const sessionsTable = tableName('sessions');
+            const metaTable = tableName('app_meta');
+
+            await targetPool.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
             await targetPool.query(`
-                CREATE TABLE IF NOT EXISTS users (
+                CREATE TABLE IF NOT EXISTS ${usersTable} (
                     uid TEXT PRIMARY KEY,
                     username TEXT UNIQUE NOT NULL,
                     password_hash TEXT NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS events (
+                CREATE TABLE IF NOT EXISTS ${eventsTable} (
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     time BIGINT NOT NULL,
@@ -50,12 +78,12 @@ export async function ensureSchema(targetPool: Pool): Promise<void> {
                     activity TEXT NOT NULL,
                     img TEXT NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS sessions (
+                CREATE TABLE IF NOT EXISTS ${sessionsTable} (
                     token TEXT PRIMARY KEY,
-                    username TEXT NOT NULL REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE,
+                    username TEXT NOT NULL REFERENCES ${usersTable}(username) ON UPDATE CASCADE ON DELETE CASCADE,
                     expires_at BIGINT NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS app_meta (
+                CREATE TABLE IF NOT EXISTS ${metaTable} (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );

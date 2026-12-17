@@ -42,6 +42,7 @@ The server listens on `process.env.PORT` or defaults to **port 8080**. Open `htt
 - `ADMIN_PASSWORD` — Seeded admin password (defaults to `1234`)
 - `DATA_DIR` — Directory for JSON persistence files when `DATABASE_URL` is unset (defaults to `./data`)
 - `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase Session Pooler URI) for persistent users, events, and sessions
+- `DB_SCHEMA` — PostgreSQL schema name used to isolate tables per project (defaults to `hobbyt`)
 
 ### Building & Testing
 
@@ -109,7 +110,7 @@ Hobbyt/
 
 ## Notes
 
-- **Persistence**: When `DATABASE_URL` is set (outside `NODE_ENV=test`), users, events, and sessions are stored in PostgreSQL (tables are created automatically on startup). Otherwise, data falls back to `DATA_DIR` (`./data/users.json` and `./data/events.json`), or in-memory during tests.
+- **Persistence**: When `DATABASE_URL` is set (outside `NODE_ENV=test`), users, events, and sessions are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). Otherwise, data falls back to `DATA_DIR` (`./data/users.json` and `./data/events.json`), or in-memory during tests.
 
 ## License
 

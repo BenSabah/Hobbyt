@@ -1,5 +1,5 @@
 import {Pool} from 'pg';
-import {ensureSchema, getPool} from '../db/postgres';
+import {ensureSchema, getPool, tableName} from '../db/postgres';
 import {Event} from '../models/Event';
 import {generateGuid} from '../utils/idGenerator';
 import {JsonStore} from '../utils/jsonStore';
@@ -67,19 +67,19 @@ export class EventService {
             this.dbInitPromise = (async () => {
                 await ensureSchema(activePool);
                 const meta = await activePool.query(
-                    "SELECT value FROM app_meta WHERE key = 'events_seeded'",
+                    `SELECT value FROM ${tableName('app_meta')} WHERE key = 'events_seeded'`,
                 );
                 if ((meta.rowCount ?? 0) === 0) {
                     for (const ev of DEFAULT_EVENTS) {
                         await activePool.query(
-                            `INSERT INTO events (id, name, time, location, activity, img)
+                            `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img)
                              VALUES ($1, $2, $3, $4, $5, $6)
                              ON CONFLICT (id) DO NOTHING`,
                             [ev.id, ev.name, ev.time, ev.location, ev.activity, ev.img],
                         );
                     }
                     await activePool.query(
-                        "INSERT INTO app_meta (key, value) VALUES ('events_seeded', '1') ON CONFLICT (key) DO NOTHING",
+                        `INSERT INTO ${tableName('app_meta')} (key, value) VALUES ('events_seeded', '1') ON CONFLICT (key) DO NOTHING`,
                     );
                 }
             })().catch(err => {
@@ -95,7 +95,7 @@ export class EventService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query<EventRow>(
-                'SELECT id, name, time, location, activity, img FROM events ORDER BY time DESC',
+                `SELECT id, name, time, location, activity, img FROM ${tableName('events')} ORDER BY time DESC`,
             );
             return result.rows.map(mapEventRow);
         }
@@ -106,7 +106,7 @@ export class EventService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query<EventRow>(
-                'SELECT id, name, time, location, activity, img FROM events WHERE id = $1',
+                `SELECT id, name, time, location, activity, img FROM ${tableName('events')} WHERE id = $1`,
                 [id],
             );
             const row = result.rows[0];
@@ -140,7 +140,7 @@ export class EventService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             await db.query(
-                `INSERT INTO events (id, name, time, location, activity, img)
+                `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img)
                  VALUES ($1, $2, $3, $4, $5, $6)`,
                 [newEvent.id, newEvent.name, newEvent.time, newEvent.location, newEvent.activity, newEvent.img],
             );
@@ -175,7 +175,7 @@ export class EventService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             await db.query(
-                `UPDATE events
+                `UPDATE ${tableName('events')}
                  SET name = $2, location = $3, activity = $4, img = $5, time = $6
                  WHERE id = $1`,
                 [id, nextName, nextLocation, nextActivity, nextImg, updatedTime],
@@ -202,7 +202,7 @@ export class EventService {
     async delete(id: string): Promise<boolean> {
         if (this.pool) {
             const db = await this.ensureDbReady();
-            const result = await db.query('DELETE FROM events WHERE id = $1', [id]);
+            const result = await db.query(`DELETE FROM ${tableName('events')} WHERE id = $1`, [id]);
             return (result.rowCount ?? 0) > 0;
         }
 
