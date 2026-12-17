@@ -23,19 +23,16 @@
         <h2 class="section-title">Add New Event</h2>
         <form id="createEventForm" action="/item/" method="post">
             <div class="eventsInputField">
-                <label for="activity"></label>
                 <input class="mdl-text-field__input" name="activity" type="text" id="activity"
-                       placeholder="Activity Type" required>
+                       aria-label="Activity Type" placeholder="Activity Type" required>
             </div>
             <div class="eventsInputField">
-                <label for="name"></label>
-                <input class="mdl-text-field__input" name="name" type="text" id="name" placeholder="Event Name"
-                       required>
+                <input class="mdl-text-field__input" name="name" type="text" id="name"
+                       aria-label="Event Name" placeholder="Event Name" required>
             </div>
             <div class="eventsInputField">
-                <label for="location"></label>
-                <input class="mdl-text-field__input" name="location" type="text" id="location" placeholder="Location"
-                       required>
+                <input class="mdl-text-field__input" name="location" type="text" id="location"
+                       aria-label="Location" placeholder="Location" required>
             </div>
             <div class="eventsInputField">
                 <label for="eventTimePicker">Date &amp; Time</label>
@@ -43,8 +40,8 @@
                 <input type="hidden" name="time" id="eventTimeIso">
             </div>
             <div class="eventsInputField">
-                <label for="img"></label>
-                <input class="mdl-text-field__input" name="img" type="url" id="img" placeholder="Image URL" required>
+                <input class="mdl-text-field__input" name="img" type="url" id="img"
+                       aria-label="Image URL" placeholder="Image URL" required>
             </div>
 
             <div class="eventAddButton">
@@ -141,7 +138,6 @@
 
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
 <script type="text/javascript" src="/public/js/script.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/material-design-lite/1.3.0/material.min.js"></script>
 </body>
 
 </html>

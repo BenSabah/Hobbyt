@@ -196,15 +196,6 @@ th:nth-child(8), td:nth-child(8) {
     border-radius: 4px;
 }
 
-.eventEditContainer {
-    width: 100%;
-    max-width: 600px;
-    margin: 0 auto;
-    background-color: var(--second-color);
-    padding: 40px;
-    border-radius: 12px;
-}
-
 .edit-input {
     width: 100%;
     padding: 5px;
