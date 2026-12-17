@@ -115,6 +115,7 @@ describe('Events API', () => {
             name: 'Test Event',
             location: 'Test Location',
             activity: 'Test Activity',
+            time: 1798000000000,
             img: 'http://test.com/image.jpg',
         };
         const response = await request(app)
@@ -129,19 +130,32 @@ describe('Events API', () => {
             .get('/items')
             .set('Cookie', cookie);
         expect(itemsResponse.body[0].name).toBe('Test Event');
+        expect(itemsResponse.body[0].time).toBe(1798000000000);
     });
 
-    it('should reject creating an event with an invalid image URL', async () => {
-        const response = await request(app)
+    it('should reject creating an event with an invalid image URL or missing date/time', async () => {
+        const badImgRes = await request(app)
             .post('/item/')
             .set('Cookie', cookie)
             .send({
                 name: 'Bad Event',
                 location: 'Somewhere',
                 activity: 'Testing',
+                time: 1798000000000,
                 img: 'javascript:alert(1)',
             });
-        expect(response.status).toBe(400);
+        expect(badImgRes.status).toBe(400);
+
+        const missingTimeRes = await request(app)
+            .post('/item/')
+            .set('Cookie', cookie)
+            .send({
+                name: 'Missing Time Event',
+                location: 'Somewhere',
+                activity: 'Testing',
+                img: 'https://example.com/img.jpg',
+            });
+        expect(missingTimeRes.status).toBe(400);
     });
 
     it('should get a single event by id', async () => {
@@ -167,6 +181,7 @@ describe('Events API', () => {
         const updatedEvent = {
             ...event,
             name: 'Updated Name',
+            time: 1799000000000,
         };
 
         const response = await request(app)
@@ -181,6 +196,7 @@ describe('Events API', () => {
             .get(`/item/${event.id}`)
             .set('Cookie', cookie);
         expect(getResponse.body.name).toBe('Updated Name');
+        expect(getResponse.body.time).toBe(1799000000000);
     });
 
     it('should reject updating an event with invalid fields', async () => {
@@ -344,6 +360,7 @@ describe('Event Ownership and Admin Permissions', () => {
                 name: 'Alice Meetup',
                 location: 'Tel Aviv',
                 activity: 'Board Games',
+                time: 1798500000000,
                 img: 'https://example.com/alice.jpg',
             });
         expect(createRes.status).toBe(302);

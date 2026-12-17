@@ -3,8 +3,7 @@ import {ensureSchema, getPool, tableName} from '../db/postgres';
 import {Event} from '../models/Event';
 import {User} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
-import {generateTimeStamp} from '../utils/timeUtils';
-import {normalizeHttpUrl, normalizeNonEmptyString} from '../utils/validation';
+import {normalizeEventTime, normalizeHttpUrl, normalizeNonEmptyString} from '../utils/validation';
 
 const DEFAULT_EVENTS: Event[] = [
     {
@@ -83,20 +82,12 @@ export class EventService {
         if (!this.dbInitPromise) {
             this.dbInitPromise = (async () => {
                 await ensureSchema(activePool);
-                const meta = await activePool.query(
-                    `SELECT value FROM ${tableName('app_meta')} WHERE key = 'events_seeded'`,
-                );
-                if ((meta.rowCount ?? 0) === 0) {
-                    for (const ev of DEFAULT_EVENTS) {
-                        await activePool.query(
-                            `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img, owner_uid)
-                             VALUES ($1, $2, $3, $4, $5, $6, $7)
-                             ON CONFLICT (id) DO NOTHING`,
-                            [ev.id, ev.name, ev.time, ev.location, ev.activity, ev.img, ev.ownerUid],
-                        );
-                    }
+                for (const ev of DEFAULT_EVENTS) {
                     await activePool.query(
-                        `INSERT INTO ${tableName('app_meta')} (key, value) VALUES ('events_seeded', '1') ON CONFLICT (key) DO NOTHING`,
+                        `INSERT INTO ${tableName('events')} (id, name, time, location, activity, img, owner_uid)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7)
+                         ON CONFLICT (id) DO NOTHING`,
+                        [ev.id, ev.name, ev.time, ev.location, ev.activity, ev.img, ev.ownerUid],
                     );
                 }
             })().catch(err => {
@@ -148,8 +139,9 @@ export class EventService {
         const location = normalizeNonEmptyString(eventData.location);
         const activity = normalizeNonEmptyString(eventData.activity);
         const img = normalizeHttpUrl(eventData.img);
+        const time = normalizeEventTime(eventData.time);
 
-        if (!name || !location || !activity || !img) {
+        if (!name || !location || !activity || !img || !time) {
             return null;
         }
 
@@ -159,7 +151,7 @@ export class EventService {
             location,
             activity,
             img,
-            time: generateTimeStamp(),
+            time,
             ownerUid: owner.uid,
             ownerUsername: owner.username,
         };
@@ -206,12 +198,11 @@ export class EventService {
         const nextLocation = eventData.location !== undefined ? normalizeNonEmptyString(eventData.location) : event.location;
         const nextActivity = eventData.activity !== undefined ? normalizeNonEmptyString(eventData.activity) : event.activity;
         const nextImg = eventData.img !== undefined ? normalizeHttpUrl(eventData.img) : event.img;
+        const nextTime = eventData.time !== undefined ? normalizeEventTime(eventData.time) : event.time;
 
-        if (!nextName || !nextLocation || !nextActivity || !nextImg) {
+        if (!nextName || !nextLocation || !nextActivity || !nextImg || !nextTime) {
             return 'invalid';
         }
-
-        const updatedTime = generateTimeStamp();
 
         if (this.pool) {
             const db = await this.ensureDbReady();
@@ -219,7 +210,7 @@ export class EventService {
                 `UPDATE ${tableName('events')}
                  SET name = $2, location = $3, activity = $4, img = $5, time = $6
                  WHERE id = $1`,
-                [id, nextName, nextLocation, nextActivity, nextImg, updatedTime],
+                [id, nextName, nextLocation, nextActivity, nextImg, nextTime],
             );
             return {
                 ...event,
@@ -227,7 +218,7 @@ export class EventService {
                 location: nextLocation,
                 activity: nextActivity,
                 img: nextImg,
-                time: updatedTime,
+                time: nextTime,
             };
         }
 
@@ -235,7 +226,7 @@ export class EventService {
         event.location = nextLocation;
         event.activity = nextActivity;
         event.img = nextImg;
-        event.time = updatedTime;
+        event.time = nextTime;
         return event;
     }
 
