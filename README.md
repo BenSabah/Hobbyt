@@ -40,7 +40,8 @@ The server listens on `process.env.PORT` or defaults to **port 8080**. Open `htt
 - `PORT` — HTTP port (defaults to `8080`)
 - `ADMIN_USERNAME` — Seeded admin username (defaults to `admin`)
 - `ADMIN_PASSWORD` — Seeded admin password (defaults to `1234`)
-- `DATA_DIR` — Directory for JSON persistence files (`users.json`, `events.json`; defaults to `./data`)
+- `DATA_DIR` — Directory for JSON persistence files when `DATABASE_URL` is unset (defaults to `./data`)
+- `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase Session Pooler URI) for persistent users, events, and sessions
 
 ### Building & Testing
 
@@ -94,6 +95,7 @@ Hobbyt/
 │   └── js/                 # Client-side JavaScript (script.js)
 ├── src/
 │   ├── controllers/        # AuthController and EventController
+│   ├── db/                 # PostgreSQL connection pool and schema initialization
 │   ├── middleware/         # Cookie-based authMiddleware
 │   ├── models/             # User and Event TypeScript interfaces
 │   ├── services/           # AuthService (scrypt + sessions) and EventService
@@ -107,7 +109,7 @@ Hobbyt/
 
 ## Notes
 
-- **Persistence**: Outside of tests (`NODE_ENV=test`), users and events are persisted to `DATA_DIR` (`./data/users.json` and `./data/events.json`); active login sessions are kept in memory. On ephemeral hosting (such as Render's free tier without a persistent disk), files reset when the container is replaced.
+- **Persistence**: When `DATABASE_URL` is set (outside `NODE_ENV=test`), users, events, and sessions are stored in PostgreSQL (tables are created automatically on startup). Otherwise, data falls back to `DATA_DIR` (`./data/users.json` and `./data/events.json`), or in-memory during tests.
 
 ## License
 

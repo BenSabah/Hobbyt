@@ -3,17 +3,17 @@ import {eventService} from '../services/EventService';
 import {normalizeNonEmptyString} from '../utils/validation';
 
 export class EventController {
-    getEventsPage(_req: Request, res: Response) {
-        const events = eventService.getAll();
+    async getEventsPage(_req: Request, res: Response) {
+        const events = await eventService.getAll();
         res.render('events', {events});
     }
 
-    getItems(_req: Request, res: Response) {
-        res.send(eventService.getAll());
+    async getItems(_req: Request, res: Response) {
+        res.send(await eventService.getAll());
     }
 
-    createItem(req: Request, res: Response) {
-        const created = eventService.create(req.body ?? {});
+    async createItem(req: Request, res: Response) {
+        const created = await eventService.create(req.body ?? {});
         if (!created) {
             res.status(400).json({error: 'Valid activity, name, location, and http(s) img URL are required'});
             return;
@@ -21,13 +21,13 @@ export class EventController {
         res.redirect('/events');
     }
 
-    getItem(req: Request, res: Response, next: NextFunction) {
+    async getItem(req: Request, res: Response, next: NextFunction) {
         const id = normalizeNonEmptyString(req.params.id);
         if (!id) {
             res.status(400).json({error: 'Invalid event id'});
             return;
         }
-        const event = eventService.getById(id);
+        const event = await eventService.getById(id);
         if (event) {
             res.send(event);
         } else {
@@ -35,26 +35,26 @@ export class EventController {
         }
     }
 
-    deleteItem(req: Request, res: Response, next: NextFunction) {
+    async deleteItem(req: Request, res: Response, next: NextFunction) {
         const id = normalizeNonEmptyString(req.params.id);
         if (!id) {
             res.status(400).json({error: 'Invalid event id'});
             return;
         }
-        if (eventService.delete(id)) {
+        if (await eventService.delete(id)) {
             res.sendStatus(200);
         } else {
             next();
         }
     }
 
-    updateItem(req: Request, res: Response, next: NextFunction) {
+    async updateItem(req: Request, res: Response, next: NextFunction) {
         const id = normalizeNonEmptyString(req.body?.id);
         if (!id) {
             res.status(400).json({error: 'Event id is required'});
             return;
         }
-        const result = eventService.update(id, req.body ?? {});
+        const result = await eventService.update(id, req.body ?? {});
         if (result === 'not_found') {
             next();
         } else if (result === 'invalid') {

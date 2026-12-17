@@ -227,12 +227,12 @@ describe('AuthService Environment Configuration', () => {
         else process.env.ADMIN_PASSWORD = prevPass;
     });
 
-    it('should seed admin credentials from environment variables when set', () => {
+    it('should seed admin credentials from environment variables when set', async () => {
         process.env.ADMIN_USERNAME = 'customAdmin';
         process.env.ADMIN_PASSWORD = 'superSecretPassword';
         const customAuth = new AuthService();
 
-        expect(customAuth.login('admin', '1234')).toBeNull();
-        expect(customAuth.login('customAdmin', 'superSecretPassword')).not.toBeNull();
+        expect(await customAuth.login('admin', '1234')).toBeNull();
+        expect(await customAuth.login('customAdmin', 'superSecretPassword')).not.toBeNull();
     });
 });

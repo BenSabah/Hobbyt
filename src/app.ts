@@ -1,4 +1,4 @@
-import express from 'express';
+import express, {NextFunction, Request, Response} from 'express';
 import path from 'path';
 import cookieParser from 'cookie-parser';
 import {authController} from './controllers/AuthController';
@@ -35,9 +35,15 @@ app.get('/item/:id', (req, res, next) => eventController.getItem(req, res, next)
 app.delete('/item/:id', (req, res, next) => eventController.deleteItem(req, res, next));
 app.put('/item/', (req, res, next) => eventController.updateItem(req, res, next));
 
-// catch 404 and forward to the error handler
+// catch 404
 app.use((_req, res) => {
     res.status(404).send('Not Found');
+});
+
+// global error handler for async route/database errors
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled error:', err);
+    res.status(500).json({error: 'Internal server error'});
 });
 
 export default app;
