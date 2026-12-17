@@ -32,9 +32,9 @@ export function tableName(table: 'users' | 'events' | 'sessions' | 'app_meta'): 
 }
 
 /**
- * Returns a shared PostgreSQL pool when DATABASE_URL is configured outside tests, or null otherwise.
+ * Returns a shared PostgreSQL pool when DATABASE_URL is configured, or null otherwise.
  */
-export function getPool(useDatabase: boolean = process.env.NODE_ENV !== 'test'): Pool | null {
+export function getPool(useDatabase: boolean = true): Pool | null {
     if (!useDatabase) {
         return null;
     }

@@ -1,3 +1,4 @@
+delete process.env.DATABASE_URL;
 process.env.ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
 process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '1234';
 

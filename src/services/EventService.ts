@@ -69,7 +69,7 @@ export class EventService {
     private events: Event[];
     private dbInitPromise: Promise<void> | null = null;
 
-    constructor(persist: boolean = process.env.NODE_ENV !== 'test') {
+    constructor(persist: boolean = true) {
         this.pool = getPool(persist);
         this.events = this.pool ? [] : DEFAULT_EVENTS.map(ev => ({...ev}));
     }
