@@ -37,6 +37,7 @@ export class AuthService {
     private readonly adminUser: User | null;
     private users: User[] = [];
     private sessions: Map<string, {uid: string; expiresAt: number}> = new Map();
+    private tokenByUid: Map<string, string> = new Map();
     private dbInitPromise: Promise<void> | null = null;
 
     constructor(
@@ -152,12 +153,21 @@ export class AuthService {
         if (this.pool) {
             const db = await this.ensureDbReady();
             await db.query(
-                `INSERT INTO ${tableName('sessions')} (token, uid, expires_at) VALUES ($1, $2, $3)`,
-                [sessionToken, matchedUid, expiresAt],
+                `INSERT INTO ${tableName('sessions')} (uid, token, expires_at)
+                 VALUES ($1, $2, $3)
+                 ON CONFLICT (uid) DO UPDATE
+                 SET token = EXCLUDED.token,
+                     expires_at = EXCLUDED.expires_at`,
+                [matchedUid, sessionToken, expiresAt],
             );
             return sessionToken;
         }
 
+        const previousToken = this.tokenByUid.get(matchedUid);
+        if (previousToken) {
+            this.sessions.delete(previousToken);
+        }
+        this.tokenByUid.set(matchedUid, sessionToken);
         this.sessions.set(sessionToken, {uid: matchedUid, expiresAt});
         return sessionToken;
     }
@@ -173,6 +183,10 @@ export class AuthService {
             const db = await this.ensureDbReady();
             await db.query(`DELETE FROM ${tableName('sessions')} WHERE token = $1`, [sessionToken]);
             return;
+        }
+        const existing = this.sessions.get(sessionToken);
+        if (existing && this.tokenByUid.get(existing.uid) === sessionToken) {
+            this.tokenByUid.delete(existing.uid);
         }
         this.sessions.delete(sessionToken);
     }
@@ -223,6 +237,9 @@ export class AuthService {
             return undefined;
         }
         if (session.expiresAt < Date.now()) {
+            if (this.tokenByUid.get(session.uid) === sessionToken) {
+                this.tokenByUid.delete(session.uid);
+            }
             this.sessions.delete(sessionToken);
             return undefined;
         }

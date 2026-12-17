@@ -61,6 +61,28 @@ describe('Authentication API', () => {
             .set('Cookie', cookie);
         expect(itemsRes.status).toBe(401);
     });
+
+    it('should keep only the latest session per user', async () => {
+        const firstLogin = await request(app)
+            .post('/login')
+            .send({username: 'admin', password: '1234'});
+        const firstCookie = firstLogin.headers['set-cookie'];
+
+        const secondLogin = await request(app)
+            .post('/login')
+            .send({username: 'admin', password: '1234'});
+        const secondCookie = secondLogin.headers['set-cookie'];
+
+        const oldSessionRes = await request(app)
+            .get('/items')
+            .set('Cookie', firstCookie);
+        expect(oldSessionRes.status).toBe(401);
+
+        const newSessionRes = await request(app)
+            .get('/items')
+            .set('Cookie', secondCookie);
+        expect(newSessionRes.status).toBe(200);
+    });
 });
 
 describe('Events API', () => {
