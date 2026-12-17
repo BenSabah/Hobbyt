@@ -2,9 +2,16 @@ import {User} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
 
 export class AuthService {
-    private users: User[] = [
-        {uid: "0", username: "admin", password: "1234"}
-    ];
+    private users: User[];
+
+    constructor(
+        adminUsername: string = process.env.ADMIN_USERNAME || "admin",
+        adminPassword: string = process.env.ADMIN_PASSWORD || "1234",
+    ) {
+        this.users = [
+            {uid: "0", username: adminUsername, password: adminPassword}
+        ];
+    }
 
     register(username: string, password: string): boolean {
         const userExist = this.users.some(u => u.username === username);

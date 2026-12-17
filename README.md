@@ -33,7 +33,13 @@ npm install
 npm start
 ```
 
-The server starts on **port 8080**. Open `http://localhost:8080` in your browser.
+The server listens on `process.env.PORT` or defaults to **port 8080**. Open `http://localhost:8080` in your browser.
+
+### Environment Variables
+
+- `PORT` — HTTP port (defaults to `8080`)
+- `ADMIN_USERNAME` — Seeded admin username (defaults to `admin`)
+- `ADMIN_PASSWORD` — Seeded admin password (defaults to `1234`)
 
 ### Building & Testing
 

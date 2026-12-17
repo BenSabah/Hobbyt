@@ -1,5 +1,6 @@
 const request = require('supertest');
 const app = require('../src/app').default;
+const {AuthService} = require('../src/services/AuthService');
 
 describe('Authentication API', () => {
     it('should register a new user', async () => {
@@ -154,5 +155,26 @@ describe('Public Routes and Middleware', () => {
             .set('Cookie', cookie);
         expect(response.status).toBe(302);
         expect(response.headers.location).toBe('/events');
+    });
+});
+
+describe('AuthService Environment Configuration', () => {
+    const prevUser = process.env.ADMIN_USERNAME;
+    const prevPass = process.env.ADMIN_PASSWORD;
+
+    afterEach(() => {
+        if (prevUser === undefined) delete process.env.ADMIN_USERNAME;
+        else process.env.ADMIN_USERNAME = prevUser;
+        if (prevPass === undefined) delete process.env.ADMIN_PASSWORD;
+        else process.env.ADMIN_PASSWORD = prevPass;
+    });
+
+    it('should seed admin credentials from environment variables when set', () => {
+        process.env.ADMIN_USERNAME = 'customAdmin';
+        process.env.ADMIN_PASSWORD = 'superSecretPassword';
+        const customAuth = new AuthService();
+
+        expect(customAuth.login('admin', '1234')).toBeNull();
+        expect(customAuth.login('customAdmin', 'superSecretPassword')).not.toBeNull();
     });
 });
