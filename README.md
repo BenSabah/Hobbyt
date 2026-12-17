@@ -40,7 +40,6 @@ The server listens on `process.env.PORT` or defaults to **port 8080**. Open `htt
 - `PORT` — HTTP port (defaults to `8080`)
 - `ADMIN_USERNAME` — Seeded admin username (defaults to `admin`)
 - `ADMIN_PASSWORD` — Seeded admin password (defaults to `1234`)
-- `DATA_DIR` — Directory for JSON persistence files when `DATABASE_URL` is unset (defaults to `./data`)
 - `DATABASE_URL` — PostgreSQL connection string (e.g., Supabase Session Pooler URI) for persistent users, events, and sessions
 - `DB_SCHEMA` — PostgreSQL schema name used to isolate tables per project (defaults to `hobbyt`)
 
@@ -100,7 +99,7 @@ Hobbyt/
 │   ├── middleware/         # Cookie-based authMiddleware
 │   ├── models/             # User and Event TypeScript interfaces
 │   ├── services/           # AuthService (scrypt + sessions) and EventService
-│   ├── utils/              # UUID, JSON store, timestamp, and validation helpers
+│   ├── utils/              # UUID, timestamp, and validation helpers
 │   ├── app.ts              # Express app configuration and routes
 │   └── server.ts           # HTTP server entry point (port 8080)
 ├── tests/
@@ -110,7 +109,7 @@ Hobbyt/
 
 ## Notes
 
-- **Persistence**: When `DATABASE_URL` is set (outside `NODE_ENV=test`), users, events, and sessions are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). Otherwise, data falls back to `DATA_DIR` (`./data/users.json` and `./data/events.json`), or in-memory during tests.
+- **Persistence**: When `DATABASE_URL` is set (outside `NODE_ENV=test`), users, events, and sessions are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). Otherwise, data is kept in memory.
 
 ## License
 

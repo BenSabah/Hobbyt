@@ -3,7 +3,6 @@ import {Pool} from 'pg';
 import {ensureSchema, getPool, tableName} from '../db/postgres';
 import {User, UserRole} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
-import {JsonStore} from '../utils/jsonStore';
 import {normalizeNonEmptyString} from '../utils/validation';
 
 export type RegisterResult = 'created' | 'duplicate' | 'invalid';
@@ -38,11 +37,10 @@ function normalizeRole(role: unknown, uid: string): UserRole {
 
 /**
  * Manages user accounts and sessions using PostgreSQL (when DATABASE_URL is set)
- * or local JSON/in-memory storage otherwise.
+ * or in-memory storage otherwise.
  */
 export class AuthService {
     private readonly pool: Pool | null;
-    private readonly store: JsonStore<User[]>;
     private readonly adminUsername: string;
     private readonly adminPassword: string;
     private users: User[];
@@ -57,7 +55,6 @@ export class AuthService {
         this.adminUsername = adminUsername;
         this.adminPassword = adminPassword;
         this.pool = getPool(persist);
-        this.store = new JsonStore<User[]>('users.json', persist && !this.pool);
 
         const defaultAdmin: User = {
             uid: '0',
@@ -66,23 +63,7 @@ export class AuthService {
             role: 'admin',
         };
 
-        if (this.pool) {
-            this.users = [];
-            return;
-        }
-
-        const loaded = this.store.load([defaultAdmin]).map(user => ({
-            ...user,
-            role: normalizeRole(user.role, user.uid),
-        }));
-        const adminIndex = loaded.findIndex(u => u.uid === '0');
-        if (adminIndex === -1) {
-            loaded.unshift(defaultAdmin);
-        } else {
-            loaded[adminIndex] = defaultAdmin;
-        }
-        this.users = loaded;
-        this.store.save(this.users);
+        this.users = this.pool ? [] : [defaultAdmin];
     }
 
     private async ensureDbReady(): Promise<Pool> {
@@ -142,7 +123,6 @@ export class AuthService {
             passwordHash,
             role: 'user',
         });
-        this.store.save(this.users);
         return 'created';
     }
 

@@ -3,7 +3,6 @@ import {ensureSchema, getPool, tableName} from '../db/postgres';
 import {Event} from '../models/Event';
 import {User} from '../models/User';
 import {generateGuid} from '../utils/idGenerator';
-import {JsonStore} from '../utils/jsonStore';
 import {generateTimeStamp} from '../utils/timeUtils';
 import {normalizeHttpUrl, normalizeNonEmptyString} from '../utils/validation';
 
@@ -63,24 +62,16 @@ export function canModifyEvent(event: Event, user: User): boolean {
 
 /**
  * Manages hobby events using PostgreSQL (when DATABASE_URL is set)
- * or local JSON/in-memory storage otherwise.
+ * or in-memory storage otherwise.
  */
 export class EventService {
     private readonly pool: Pool | null;
-    private readonly store: JsonStore<Event[]>;
     private events: Event[];
     private dbInitPromise: Promise<void> | null = null;
 
     constructor(persist: boolean = process.env.NODE_ENV !== 'test') {
         this.pool = getPool(persist);
-        this.store = new JsonStore<Event[]>('events.json', persist && !this.pool);
-        this.events = this.pool
-            ? []
-            : this.store.load([...DEFAULT_EVENTS]).map(ev => ({
-                  ...ev,
-                  ownerUid: ev.ownerUid ?? '0',
-                  ownerUsername: ev.ownerUsername ?? 'admin',
-              }));
+        this.events = this.pool ? [] : DEFAULT_EVENTS.map(ev => ({...ev}));
     }
 
     private async ensureDbReady(): Promise<Pool> {
@@ -188,7 +179,6 @@ export class EventService {
         }
 
         this.events.unshift(newEvent);
-        this.store.save(this.events);
         return newEvent;
     }
 
@@ -242,7 +232,6 @@ export class EventService {
         event.activity = nextActivity;
         event.img = nextImg;
         event.time = updatedTime;
-        this.store.save(this.events);
         return event;
     }
 
@@ -264,7 +253,6 @@ export class EventService {
         const index = this.events.findIndex(e => e.id === id);
         if (index !== -1) {
             this.events.splice(index, 1);
-            this.store.save(this.events);
         }
         return 'deleted';
     }
