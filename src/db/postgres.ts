@@ -68,8 +68,7 @@ export async function ensureSchema(targetPool: Pool): Promise<void> {
                 CREATE TABLE IF NOT EXISTS ${usersTable} (
                     uid TEXT PRIMARY KEY,
                     username TEXT UNIQUE NOT NULL,
-                    password_hash TEXT NOT NULL,
-                    role TEXT NOT NULL DEFAULT 'user'
+                    password_hash TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS ${eventsTable} (
                     id TEXT PRIMARY KEY,
@@ -82,7 +81,7 @@ export async function ensureSchema(targetPool: Pool): Promise<void> {
                 );
                 CREATE TABLE IF NOT EXISTS ${sessionsTable} (
                     token TEXT PRIMARY KEY,
-                    username TEXT NOT NULL REFERENCES ${usersTable}(username) ON UPDATE CASCADE ON DELETE CASCADE,
+                    uid TEXT NOT NULL,
                     expires_at BIGINT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS ${metaTable} (
