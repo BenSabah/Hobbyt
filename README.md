@@ -111,7 +111,7 @@ Hobbyt/
 
 ## Notes
 
-- **Persistence**: When `DATABASE_URL` is set, users, events, and sessions are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). Otherwise, data is kept in memory.
+- **Persistence**: When `DATABASE_URL` is set, regular users (including their latest session token) and events are stored in PostgreSQL under the `DB_SCHEMA` schema (`hobbyt` by default, with schema and tables created automatically on startup). The `admin` account and its session live purely in memory from `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 
 ## License
 

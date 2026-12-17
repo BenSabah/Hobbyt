@@ -63,25 +63,31 @@ describe('Authentication API', () => {
     });
 
     it('should keep only the latest session per user', async () => {
-        const firstLogin = await request(app)
+        const firstAdminLogin = await request(app)
             .post('/login')
             .send({username: 'admin', password: '1234'});
-        const firstCookie = firstLogin.headers['set-cookie'];
+        const firstAdminCookie = firstAdminLogin.headers['set-cookie'];
 
-        const secondLogin = await request(app)
+        const secondAdminLogin = await request(app)
             .post('/login')
             .send({username: 'admin', password: '1234'});
-        const secondCookie = secondLogin.headers['set-cookie'];
+        const secondAdminCookie = secondAdminLogin.headers['set-cookie'];
 
-        const oldSessionRes = await request(app)
-            .get('/items')
-            .set('Cookie', firstCookie);
-        expect(oldSessionRes.status).toBe(401);
+        expect((await request(app).get('/items').set('Cookie', firstAdminCookie)).status).toBe(401);
+        expect((await request(app).get('/items').set('Cookie', secondAdminCookie)).status).toBe(200);
 
-        const newSessionRes = await request(app)
-            .get('/items')
-            .set('Cookie', secondCookie);
-        expect(newSessionRes.status).toBe(200);
+        const firstUserLogin = await request(app)
+            .post('/login')
+            .send({username: 'testuser', password: 'password123'});
+        const firstUserCookie = firstUserLogin.headers['set-cookie'];
+
+        const secondUserLogin = await request(app)
+            .post('/login')
+            .send({username: 'testuser', password: 'password123'});
+        const secondUserCookie = secondUserLogin.headers['set-cookie'];
+
+        expect((await request(app).get('/items').set('Cookie', firstUserCookie)).status).toBe(401);
+        expect((await request(app).get('/items').set('Cookie', secondUserCookie)).status).toBe(200);
     });
 });
 

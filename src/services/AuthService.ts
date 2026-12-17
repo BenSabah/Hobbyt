@@ -9,6 +9,11 @@ export type RegisterResult = 'created' | 'duplicate' | 'invalid';
 
 const SESSION_TTL_MS = 3.6e+6;
 
+interface InMemoryUserRecord extends User {
+    sessionToken?: string | null;
+    sessionExpiresAt?: number | null;
+}
+
 function hashPassword(password: string): string {
     const salt = randomBytes(16).toString('hex');
     const derived = scryptSync(password, salt, 64).toString('hex');
@@ -29,15 +34,14 @@ function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 /**
- * Manages regular user accounts in PostgreSQL (or in-memory fallback) while
- * keeping the single admin account purely in memory from environment variables.
+ * Manages regular user accounts (and their latest session token) in PostgreSQL
+ * or in-memory fallback, while keeping the admin user and session purely in memory.
  */
 export class AuthService {
     private readonly pool: Pool | null;
     private readonly adminUser: User | null;
-    private users: User[] = [];
-    private sessions: Map<string, {uid: string; expiresAt: number}> = new Map();
-    private tokenByUid: Map<string, string> = new Map();
+    private adminSession: {token: string; expiresAt: number} | null = null;
+    private users: InMemoryUserRecord[] = [];
     private dbInitPromise: Promise<void> | null = null;
 
     constructor(
@@ -111,7 +115,7 @@ export class AuthService {
     }
 
     /**
-     * Authenticates admin (in memory) or a regular user and returns a session token.
+     * Authenticates admin (in memory) or a regular user and keeps only their latest session.
      */
     async login(username: unknown, password: unknown): Promise<string | null> {
         const cleanUsername = normalizeNonEmptyString(username);
@@ -119,56 +123,43 @@ export class AuthService {
             return null;
         }
 
-        let matchedUid: string | null = null;
+        const sessionToken = generateGuid();
+        const expiresAt = Date.now() + SESSION_TTL_MS;
+
         if (
             this.adminUser &&
             cleanUsername === this.adminUser.username &&
             verifyPassword(password, this.adminUser.passwordHash)
         ) {
-            matchedUid = this.adminUser.uid;
-        } else if (this.pool) {
+            this.adminSession = {token: sessionToken, expiresAt};
+            return sessionToken;
+        }
+
+        if (this.pool) {
             const db = await this.ensureDbReady();
             const result = await db.query<{uid: string; password_hash: string}>(
                 `SELECT uid, password_hash FROM ${tableName('users')} WHERE username = $1`,
                 [cleanUsername],
             );
             const row = result.rows[0];
-            if (row && verifyPassword(password, row.password_hash)) {
-                matchedUid = row.uid;
+            if (!row || !verifyPassword(password, row.password_hash)) {
+                return null;
             }
-        } else {
-            const user = this.users.find(u => u.username === cleanUsername);
-            if (user && verifyPassword(password, user.passwordHash)) {
-                matchedUid = user.uid;
-            }
-        }
-
-        if (!matchedUid) {
-            return null;
-        }
-
-        const sessionToken = generateGuid();
-        const expiresAt = Date.now() + SESSION_TTL_MS;
-
-        if (this.pool) {
-            const db = await this.ensureDbReady();
             await db.query(
-                `INSERT INTO ${tableName('sessions')} (uid, token, expires_at)
-                 VALUES ($1, $2, $3)
-                 ON CONFLICT (uid) DO UPDATE
-                 SET token = EXCLUDED.token,
-                     expires_at = EXCLUDED.expires_at`,
-                [matchedUid, sessionToken, expiresAt],
+                `UPDATE ${tableName('users')}
+                 SET session_token = $2, session_expires_at = $3
+                 WHERE uid = $1`,
+                [row.uid, sessionToken, expiresAt],
             );
             return sessionToken;
         }
 
-        const previousToken = this.tokenByUid.get(matchedUid);
-        if (previousToken) {
-            this.sessions.delete(previousToken);
+        const user = this.users.find(u => u.username === cleanUsername);
+        if (!user || !verifyPassword(password, user.passwordHash)) {
+            return null;
         }
-        this.tokenByUid.set(matchedUid, sessionToken);
-        this.sessions.set(sessionToken, {uid: matchedUid, expiresAt});
+        user.sessionToken = sessionToken;
+        user.sessionExpiresAt = expiresAt;
         return sessionToken;
     }
 
@@ -179,16 +170,25 @@ export class AuthService {
         if (typeof sessionToken !== 'string' || !sessionToken) {
             return;
         }
-        if (this.pool) {
-            const db = await this.ensureDbReady();
-            await db.query(`DELETE FROM ${tableName('sessions')} WHERE token = $1`, [sessionToken]);
+        if (this.adminSession?.token === sessionToken) {
+            this.adminSession = null;
             return;
         }
-        const existing = this.sessions.get(sessionToken);
-        if (existing && this.tokenByUid.get(existing.uid) === sessionToken) {
-            this.tokenByUid.delete(existing.uid);
+        if (this.pool) {
+            const db = await this.ensureDbReady();
+            await db.query(
+                `UPDATE ${tableName('users')}
+                 SET session_token = NULL, session_expires_at = NULL
+                 WHERE session_token = $1`,
+                [sessionToken],
+            );
+            return;
         }
-        this.sessions.delete(sessionToken);
+        const user = this.users.find(u => u.sessionToken === sessionToken);
+        if (user) {
+            user.sessionToken = null;
+            user.sessionExpiresAt = null;
+        }
     }
 
     /**
@@ -199,54 +199,63 @@ export class AuthService {
             return undefined;
         }
 
+        if (this.adminSession?.token === sessionToken) {
+            if (this.adminSession.expiresAt < Date.now()) {
+                this.adminSession = null;
+                return undefined;
+            }
+            return this.adminUser ?? undefined;
+        }
+
         if (this.pool) {
             const db = await this.ensureDbReady();
-            const sessionRes = await db.query<{uid: string; expires_at: string}>(
-                `SELECT uid, expires_at FROM ${tableName('sessions')} WHERE token = $1`,
+            const result = await db.query<{
+                uid: string;
+                username: string;
+                password_hash: string;
+                session_expires_at: string | null;
+            }>(
+                `SELECT uid, username, password_hash, session_expires_at
+                 FROM ${tableName('users')}
+                 WHERE session_token = $1`,
                 [sessionToken],
             );
-            const sessionRow = sessionRes.rows[0];
-            if (!sessionRow) {
+            const row = result.rows[0];
+            if (!row) {
                 return undefined;
             }
-            if (Number(sessionRow.expires_at) < Date.now()) {
-                await db.query(`DELETE FROM ${tableName('sessions')} WHERE token = $1`, [sessionToken]);
-                return undefined;
-            }
-            if (sessionRow.uid === '0') {
-                return this.adminUser ?? undefined;
-            }
-            const userRes = await db.query<{uid: string; username: string; password_hash: string}>(
-                `SELECT uid, username, password_hash FROM ${tableName('users')} WHERE uid = $1`,
-                [sessionRow.uid],
-            );
-            const userRow = userRes.rows[0];
-            if (!userRow) {
+            if (!row.session_expires_at || Number(row.session_expires_at) < Date.now()) {
+                await db.query(
+                    `UPDATE ${tableName('users')}
+                     SET session_token = NULL, session_expires_at = NULL
+                     WHERE uid = $1`,
+                    [row.uid],
+                );
                 return undefined;
             }
             return {
-                uid: userRow.uid,
-                username: userRow.username,
-                passwordHash: userRow.password_hash,
+                uid: row.uid,
+                username: row.username,
+                passwordHash: row.password_hash,
                 role: 'user',
             };
         }
 
-        const session = this.sessions.get(sessionToken);
-        if (!session) {
+        const user = this.users.find(u => u.sessionToken === sessionToken);
+        if (!user) {
             return undefined;
         }
-        if (session.expiresAt < Date.now()) {
-            if (this.tokenByUid.get(session.uid) === sessionToken) {
-                this.tokenByUid.delete(session.uid);
-            }
-            this.sessions.delete(sessionToken);
+        if (!user.sessionExpiresAt || user.sessionExpiresAt < Date.now()) {
+            user.sessionToken = null;
+            user.sessionExpiresAt = null;
             return undefined;
         }
-        if (session.uid === '0') {
-            return this.adminUser ?? undefined;
-        }
-        return this.users.find(u => u.uid === session.uid);
+        return {
+            uid: user.uid,
+            username: user.username,
+            passwordHash: user.passwordHash,
+            role: user.role,
+        };
     }
 }
 
