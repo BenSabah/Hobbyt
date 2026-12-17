@@ -1,6 +1,7 @@
 const request = require('supertest');
 const app = require('../src/app').default;
 const {AuthService} = require('../src/services/AuthService');
+const {getSchemaName, tableName} = require('../src/db/postgres');
 
 describe('Authentication API', () => {
     it('should register a new user', async () => {
@@ -234,5 +235,31 @@ describe('AuthService Environment Configuration', () => {
 
         expect(await customAuth.login('admin', '1234')).toBeNull();
         expect(await customAuth.login('customAdmin', 'superSecretPassword')).not.toBeNull();
+    });
+});
+
+describe('PostgreSQL Schema Configuration', () => {
+    const prevSchema = process.env.DB_SCHEMA;
+
+    afterEach(() => {
+        if (prevSchema === undefined) delete process.env.DB_SCHEMA;
+        else process.env.DB_SCHEMA = prevSchema;
+    });
+
+    it('should default schema to hobbyt', () => {
+        delete process.env.DB_SCHEMA;
+        expect(getSchemaName()).toBe('hobbyt');
+        expect(tableName('events')).toBe('"hobbyt"."events"');
+    });
+
+    it('should accept valid custom DB_SCHEMA values', () => {
+        process.env.DB_SCHEMA = 'hobbyt_prod_2';
+        expect(getSchemaName()).toBe('hobbyt_prod_2');
+        expect(tableName('users')).toBe('"hobbyt_prod_2"."users"');
+    });
+
+    it('should reject unsafe DB_SCHEMA values', () => {
+        process.env.DB_SCHEMA = 'hobbyt; DROP TABLE users;';
+        expect(() => getSchemaName()).toThrow(/Invalid DB_SCHEMA/);
     });
 });
