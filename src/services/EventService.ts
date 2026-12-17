@@ -7,7 +7,7 @@ import {normalizeEventTime, normalizeHttpUrl, normalizeNonEmptyString} from '../
 const DEFAULT_EVENTS: Event[] = [
     {
         name: 'Basketball game, need 3 more players',
-        time: 1498071600000,
+        time: '2017-06-21T19:00:00.000Z',
         location: 'Chicago, park',
         activity: 'basketball',
         img: 'https://s-media-cache-ak0.pinimg.com/originals/32/77/9d/32779d944a90b66478da7e58a359d4a8.jpg',
@@ -17,7 +17,7 @@ const DEFAULT_EVENTS: Event[] = [
     },
     {
         name: 'Ninja turtles meeting, need 2 more turtles',
-        time: 1498941000000,
+        time: '2017-07-01T20:10:00.000Z',
         location: 'TA, Top st 23',
         activity: 'kicking bad guys',
         img: 'https://www.syfy.com/sites/syfy/files/styles/hero_image__large__computer__alt/public/batman_vs._tmnt_group.jpeg',
@@ -30,7 +30,7 @@ const DEFAULT_EVENTS: Event[] = [
 interface EventRow {
     id: number | string;
     name: string;
-    time: string | number;
+    time: Date | string | number;
     location: string;
     activity: string;
     img: string;
@@ -50,7 +50,7 @@ function mapEventRow(row: EventRow): Event {
     return {
         id: String(row.id),
         name: row.name,
-        time: Number(row.time),
+        time: new Date(row.time).toISOString(),
         location: row.location,
         activity: row.activity,
         img: row.img,

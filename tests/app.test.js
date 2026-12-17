@@ -110,12 +110,12 @@ describe('Events API', () => {
         expect(response.body.length).toBeGreaterThan(0);
     });
 
-    it('should create a new event', async () => {
+    it('should create a new event and normalize time to UTC ISO 8601 Z', async () => {
         const newEvent = {
             name: 'Test Event',
             location: 'Test Location',
             activity: 'Test Activity',
-            time: 1798000000000,
+            time: '2026-12-20T19:30:00+02:00',
             img: 'http://test.com/image.jpg',
         };
         const response = await request(app)
@@ -131,7 +131,7 @@ describe('Events API', () => {
             .set('Cookie', cookie);
         expect(itemsResponse.body[0].id).toBe('2');
         expect(itemsResponse.body[0].name).toBe('Test Event');
-        expect(itemsResponse.body[0].time).toBe(1798000000000);
+        expect(itemsResponse.body[0].time).toBe('2026-12-20T17:30:00.000Z');
     });
 
     it('should reject creating an event with an invalid image URL or missing date/time', async () => {
@@ -187,7 +187,7 @@ describe('Events API', () => {
         const updatedEvent = {
             ...event,
             name: 'Updated Name',
-            time: 1799000000000,
+            time: '2026-12-25T20:00:00.000Z',
         };
 
         const response = await request(app)
@@ -202,7 +202,7 @@ describe('Events API', () => {
             .get(`/item/${event.id}`)
             .set('Cookie', cookie);
         expect(getResponse.body.name).toBe('Updated Name');
-        expect(getResponse.body.time).toBe(1799000000000);
+        expect(getResponse.body.time).toBe('2026-12-25T20:00:00.000Z');
     });
 
     it('should reject updating an event with invalid fields', async () => {

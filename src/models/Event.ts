@@ -1,7 +1,7 @@
 export interface Event {
     id: string;
     name: string;
-    time: number;
+    time: string;
     location: string;
     activity: string;
     img: string;
