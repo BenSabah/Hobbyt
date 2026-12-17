@@ -28,35 +28,39 @@ export function normalizeHttpUrl(value: unknown): string | null {
     }
 }
 
+const ISO_UTC_Z_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?Z$/;
+
 /**
- * Parses an event timestamp (ISO 8601 string or epoch ms) and returns a UTC ISO 8601 (`Z`) string.
+ * Validates that an event timestamp is an ISO 8601 string in UTC (`Z`) timezone
+ * and returns its canonical `.toISOString()` representation, or null if invalid.
  */
 export function normalizeEventTime(value: unknown): string | null {
-    if (typeof value === 'number') {
-        if (!Number.isFinite(value) || value <= 0) {
-            return null;
-        }
-        const date = new Date(value);
-        return isNaN(date.getTime()) ? null : date.toISOString();
-    }
     if (typeof value !== 'string') {
         return null;
     }
     const trimmed = value.trim();
-    if (!trimmed) {
+    const match = ISO_UTC_Z_RE.exec(trimmed);
+    if (!match) {
         return null;
     }
-    if (/^\d+$/.test(trimmed)) {
-        const numeric = Number(trimmed);
-        if (!Number.isSafeInteger(numeric) || numeric <= 0) {
-            return null;
-        }
-        const date = new Date(numeric);
-        return isNaN(date.getTime()) ? null : date.toISOString();
-    }
-    const parsedMs = Date.parse(trimmed);
-    if (!Number.isFinite(parsedMs) || parsedMs <= 0) {
+
+    const [, yearStr, monthStr, dayStr, hourStr, minuteStr, secondStr] = match;
+    const date = new Date(trimmed);
+    if (isNaN(date.getTime()) || date.getTime() <= 0) {
         return null;
     }
-    return new Date(parsedMs).toISOString();
+
+    // Reject impossible calendar dates that Date.parse would silently roll over
+    if (
+        date.getUTCFullYear() !== Number(yearStr) ||
+        date.getUTCMonth() + 1 !== Number(monthStr) ||
+        date.getUTCDate() !== Number(dayStr) ||
+        date.getUTCHours() !== Number(hourStr) ||
+        date.getUTCMinutes() !== Number(minuteStr) ||
+        (secondStr !== undefined && date.getUTCSeconds() !== Number(secondStr))
+    ) {
+        return null;
+    }
+
+    return date.toISOString();
 }
