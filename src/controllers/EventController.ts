@@ -22,7 +22,7 @@ export class EventController {
         const currentUser = getCurrentUser(res);
         const created = await eventService.create(req.body ?? {}, currentUser);
         if (!created) {
-            res.status(400).json({error: 'Valid activity, name, location, and http(s) img URL are required'});
+            res.status(400).json({error: 'Valid activity, name, location, date/time, and http(s) img URL are required'});
             return;
         }
         res.redirect('/events');
@@ -72,7 +72,7 @@ export class EventController {
         } else if (result === 'forbidden') {
             res.status(403).json({error: 'You can only edit your own events'});
         } else if (result === 'invalid') {
-            res.status(400).json({error: 'Event fields must be valid non-empty strings and a valid http(s) img URL'});
+            res.status(400).json({error: 'Event fields must be valid non-empty strings, valid date/time, and http(s) img URL'});
         } else {
             res.status(200).send(`event ${id} was replaced`);
         }

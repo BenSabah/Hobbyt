@@ -26,7 +26,7 @@ export function getSchemaName(): string {
 /**
  * Returns a safely quoted schema-qualified table identifier.
  */
-export function tableName(table: 'users' | 'events' | 'app_meta'): string {
+export function tableName(table: 'users' | 'events'): string {
     const schema = getSchemaName();
     return `"${schema}"."${table}"`;
 }
@@ -60,7 +60,6 @@ export async function ensureSchema(targetPool: Pool): Promise<void> {
             const schema = getSchemaName();
             const usersTable = tableName('users');
             const eventsTable = tableName('events');
-            const metaTable = tableName('app_meta');
 
             await targetPool.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
             await targetPool.query(`
@@ -79,10 +78,6 @@ export async function ensureSchema(targetPool: Pool): Promise<void> {
                     activity TEXT NOT NULL,
                     img TEXT NOT NULL,
                     owner_uid TEXT NOT NULL DEFAULT '0'
-                );
-                CREATE TABLE IF NOT EXISTS ${metaTable} (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
                 );
             `);
         })().catch(err => {

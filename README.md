@@ -60,7 +60,7 @@ npm test
 1. Open `http://localhost:8080` to reach the login and registration page.
 2. Register a new account by entering a username and password and clicking **Register Now**, then click **Login** (or log in with your configured `ADMIN_USERNAME` / `ADMIN_PASSWORD`).
 3. On the `/events` page:
-   - **Add an event** using the form on the left (Activity Type, Event Name, Location, Image URL).
+   - **Add an event** using the form on the left (Activity Type, Event Name, Location, Date & Time, Image URL).
    - **Edit an event** inline by clicking the pencil icon, updating the fields, and clicking the save icon (available for your own events, or all events as `admin`).
    - **Delete an event** by clicking the trash icon next to the row (available for your own events, or all events as `admin`).
 
@@ -101,7 +101,7 @@ Hobbyt/
 │   ├── middleware/         # Cookie-based authMiddleware
 │   ├── models/             # User and Event TypeScript interfaces
 │   ├── services/           # AuthService (scrypt + sessions) and EventService
-│   ├── utils/              # UUID, timestamp, and validation helpers
+│   ├── utils/              # UUID and validation helpers
 │   ├── app.ts              # Express app configuration and routes
 │   └── server.ts           # HTTP server entry point (port 8080)
 ├── tests/

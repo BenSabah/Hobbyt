@@ -3,6 +3,15 @@ function formatEpochToLocal(epoch) {
     return !isNaN(date.getTime()) ? date.toLocaleString() : 'Invalid Date';
 }
 
+function formatEpochToDatetimeLocal(epoch) {
+    const date = new Date(parseInt(epoch, 10));
+    if (isNaN(date.getTime())) {
+        return '';
+    }
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function isValidHttpUrl(value) {
     try {
         const parsed = new URL(value);
@@ -18,9 +27,9 @@ function showStatusMessage(el, message, color) {
     el.style.visibility = 'visible';
 }
 
-function createEditInput(value) {
+function createEditInput(value, type = 'text') {
     const input = document.createElement('input');
-    input.type = 'text';
+    input.type = type;
     input.className = 'edit-input';
     input.value = value;
     return input;
@@ -48,13 +57,40 @@ function createImagePreviewLink(url) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Format all timestamps to browser local time
-    document.querySelectorAll('.last-update').forEach(el => {
+    // Format all event timestamps to browser local time
+    document.querySelectorAll('.event-time').forEach(el => {
         const timestamp = el.getAttribute('data-time');
         if (timestamp) {
             el.textContent = formatEpochToLocal(timestamp);
         }
     });
+
+    // Convert create-form datetime-local input to local-accurate UTC epoch ms on submit
+    const createEventForm = document.getElementById('createEventForm');
+    if (createEventForm) {
+        const eventTimePicker = document.getElementById('eventTimePicker');
+        const eventTimeEpoch = document.getElementById('eventTimeEpoch');
+
+        const syncEpoch = () => {
+            if (eventTimePicker && eventTimeEpoch && eventTimePicker.value) {
+                const ms = new Date(eventTimePicker.value).getTime();
+                if (!isNaN(ms) && ms > 0) {
+                    eventTimeEpoch.value = String(ms);
+                }
+            }
+        };
+
+        if (eventTimePicker) {
+            eventTimePicker.addEventListener('change', syncEpoch);
+        }
+        createEventForm.addEventListener('submit', (e) => {
+            syncEpoch();
+            if (!eventTimeEpoch.value) {
+                e.preventDefault();
+                alert('Please select a valid event date and time.');
+            }
+        });
+    }
 
     // Register button
     const registerBtn = document.getElementById('register');
@@ -133,7 +169,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.edit-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
             const row = e.target.closest('tr');
-            row.querySelector('.last-update').style.visibility = 'hidden';
+            const timeCell = row.querySelector('.event-time');
+            const currentEpoch = timeCell.getAttribute('data-time') || '';
+            timeCell.replaceChildren(createEditInput(formatEpochToDatetimeLocal(currentEpoch), 'datetime-local'));
 
             row.querySelectorAll('.editable').forEach(cell => {
                 const val = cell.textContent;
@@ -155,6 +193,15 @@ document.addEventListener('DOMContentLoaded', () => {
             const row = e.target.closest('tr');
             const id = row.getAttribute('data-id');
             const updatedEvent = {id};
+
+            const timeCell = row.querySelector('.event-time');
+            const timePickerVal = timeCell.querySelector('input').value;
+            const parsedTime = new Date(timePickerVal).getTime();
+            if (!timePickerVal || isNaN(parsedTime) || parsedTime <= 0) {
+                alert('Please select a valid event date and time.');
+                return;
+            }
+            updatedEvent.time = parsedTime;
 
             for (const cell of row.querySelectorAll('.editable')) {
                 const field = cell.getAttribute('data-field');
@@ -186,15 +233,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     throw new Error(payload.error || 'Failed to update event');
                 }
 
+                timeCell.setAttribute('data-time', String(parsedTime));
+                timeCell.textContent = formatEpochToLocal(parsedTime);
+
                 row.querySelectorAll('.editable').forEach(cell => {
                     const field = cell.getAttribute('data-field');
                     cell.textContent = updatedEvent[field];
                 });
                 imgCell.replaceChildren(createImagePreviewLink(imgVal));
-
-                const lastUpdateEl = row.querySelector('.last-update');
-                lastUpdateEl.textContent = formatEpochToLocal(Date.now());
-                lastUpdateEl.style.visibility = 'visible';
 
                 // Keep the gallery card in sync without reloading
                 const galleryCard = document.querySelector(`.gallery[data-id="${CSS.escape(id)}"]`);

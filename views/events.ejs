@@ -21,7 +21,7 @@
 <div class="eventsPageContainers">
     <div class="eventsLeftContainer mdl-data-table">
         <h2 class="section-title">Add New Event</h2>
-        <form action="/item/" method="post">
+        <form id="createEventForm" action="/item/" method="post">
             <div class="eventsInputField">
                 <label for="activity"></label>
                 <input class="mdl-text-field__input" name="activity" type="text" id="activity"
@@ -36,6 +36,11 @@
                 <label for="location"></label>
                 <input class="mdl-text-field__input" name="location" type="text" id="location" placeholder="Location"
                        required>
+            </div>
+            <div class="eventsInputField">
+                <label for="eventTimePicker">Date &amp; Time</label>
+                <input class="mdl-text-field__input" type="datetime-local" id="eventTimePicker" required>
+                <input type="hidden" name="time" id="eventTimeEpoch">
             </div>
             <div class="eventsInputField">
                 <label for="img"></label>
@@ -56,7 +61,7 @@
 
                 <thead>
                 <tr>
-                    <th class="mdl-data-table__cell--non-numeric">Last Updated</th>
+                    <th class="mdl-data-table__cell--non-numeric">Date &amp; Time</th>
                     <th class="mdl-data-table__cell--non-numeric">Activity Type</th>
                     <th class="mdl-data-table__cell--non-numeric">Event name</th>
                     <th class="mdl-data-table__cell--non-numeric">Location</th>
@@ -75,7 +80,7 @@
                     <tr id="row-<%= event.id %>" data-id="<%= event.id %>">
 
                         <!-- DATA -->
-                        <td class="mdl-data-table__cell--non-numeric last-update" data-time="<%= event.time %>"></td>
+                        <td class="mdl-data-table__cell--non-numeric event-time" data-time="<%= event.time %>"></td>
                         <td class="mdl-data-table__cell--non-numeric editable"
                             data-field="activity"><%= event.activity %></td>
                         <td class="mdl-data-table__cell--non-numeric editable" data-field="name"><%= event.name %></td>
