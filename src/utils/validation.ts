@@ -29,11 +29,15 @@ export function normalizeHttpUrl(value: unknown): string | null {
 }
 
 /**
- * Parses an event timestamp (epoch ms number, numeric string, or ISO date string).
+ * Parses an event timestamp (ISO 8601 string or epoch ms) and returns a UTC ISO 8601 (`Z`) string.
  */
-export function normalizeEventTime(value: unknown): number | null {
+export function normalizeEventTime(value: unknown): string | null {
     if (typeof value === 'number') {
-        return Number.isFinite(value) && value > 0 ? Math.trunc(value) : null;
+        if (!Number.isFinite(value) || value <= 0) {
+            return null;
+        }
+        const date = new Date(value);
+        return isNaN(date.getTime()) ? null : date.toISOString();
     }
     if (typeof value !== 'string') {
         return null;
@@ -44,8 +48,15 @@ export function normalizeEventTime(value: unknown): number | null {
     }
     if (/^\d+$/.test(trimmed)) {
         const numeric = Number(trimmed);
-        return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
+        if (!Number.isSafeInteger(numeric) || numeric <= 0) {
+            return null;
+        }
+        const date = new Date(numeric);
+        return isNaN(date.getTime()) ? null : date.toISOString();
     }
-    const parsed = Date.parse(trimmed);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedMs = Date.parse(trimmed);
+    if (!Number.isFinite(parsedMs) || parsedMs <= 0) {
+        return null;
+    }
+    return new Date(parsedMs).toISOString();
 }

@@ -1,17 +1,34 @@
-function formatEpochToLocal(epoch) {
-    const date = new Date(parseInt(epoch, 10));
-    return !isNaN(date.getTime()) ? date.toLocaleString() : 'Invalid Date';
+function parseDateValue(value) {
+    if (!value) {
+        return null;
+    }
+    const str = String(value).trim();
+    const date = /^\d+$/.test(str) ? new Date(parseInt(str, 10)) : new Date(str);
+    return !isNaN(date.getTime()) ? date : null;
 }
 
-function formatEpochToDatetimeLocal(epoch) {
-    const ms = parseInt(epoch, 10);
-    if (isNaN(ms)) {
+function formatIsoToLocal(value) {
+    const date = parseDateValue(value);
+    return date ? date.toLocaleString() : 'Invalid Date';
+}
+
+function formatIsoToDatetimeLocal(value) {
+    const date = parseDateValue(value);
+    if (!date) {
         return '';
     }
     // Snap to 5-minute increments so step="300" inputs remain valid
-    const snapped = new Date(Math.round(ms / 300000) * 300000);
+    const snapped = new Date(Math.round(date.getTime() / 300000) * 300000);
     const pad = n => String(n).padStart(2, '0');
     return `${snapped.getFullYear()}-${pad(snapped.getMonth() + 1)}-${pad(snapped.getDate())}T${pad(snapped.getHours())}:${pad(snapped.getMinutes())}`;
+}
+
+function toUtcIsoString(datetimeLocalValue) {
+    if (!datetimeLocalValue) {
+        return null;
+    }
+    const date = new Date(datetimeLocalValue);
+    return !isNaN(date.getTime()) && date.getTime() > 0 ? date.toISOString() : null;
 }
 
 function isValidHttpUrl(value) {
@@ -62,35 +79,32 @@ function createImagePreviewLink(url) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Format all event timestamps to browser local time
+    // Translate server UTC ISO 8601 timestamps into the user's browser locale/timezone
     document.querySelectorAll('.event-time').forEach(el => {
         const timestamp = el.getAttribute('data-time');
         if (timestamp) {
-            el.textContent = formatEpochToLocal(timestamp);
+            el.textContent = formatIsoToLocal(timestamp);
         }
     });
 
-    // Convert create-form datetime-local input to local-accurate UTC epoch ms on submit
+    // Convert user's local datetime-local input to UTC ISO 8601 (Z) before submitting
     const createEventForm = document.getElementById('createEventForm');
     if (createEventForm) {
         const eventTimePicker = document.getElementById('eventTimePicker');
-        const eventTimeEpoch = document.getElementById('eventTimeEpoch');
+        const eventTimeIso = document.getElementById('eventTimeIso');
 
-        const syncEpoch = () => {
-            if (eventTimePicker && eventTimeEpoch && eventTimePicker.value) {
-                const ms = new Date(eventTimePicker.value).getTime();
-                if (!isNaN(ms) && ms > 0) {
-                    eventTimeEpoch.value = String(ms);
-                }
+        const syncIsoTime = () => {
+            if (eventTimePicker && eventTimeIso) {
+                eventTimeIso.value = toUtcIsoString(eventTimePicker.value) || '';
             }
         };
 
         if (eventTimePicker) {
-            eventTimePicker.addEventListener('change', syncEpoch);
+            eventTimePicker.addEventListener('change', syncIsoTime);
         }
         createEventForm.addEventListener('submit', (e) => {
-            syncEpoch();
-            if (!eventTimeEpoch.value) {
+            syncIsoTime();
+            if (!eventTimeIso.value) {
                 e.preventDefault();
                 alert('Please select a valid event date and time.');
             }
@@ -175,8 +189,8 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', (e) => {
             const row = e.target.closest('tr');
             const timeCell = row.querySelector('.event-time');
-            const currentEpoch = timeCell.getAttribute('data-time') || '';
-            timeCell.replaceChildren(createEditInput(formatEpochToDatetimeLocal(currentEpoch), 'datetime-local'));
+            const currentIso = timeCell.getAttribute('data-time') || '';
+            timeCell.replaceChildren(createEditInput(formatIsoToDatetimeLocal(currentIso), 'datetime-local'));
 
             row.querySelectorAll('.editable').forEach(cell => {
                 const val = cell.textContent;
@@ -201,12 +215,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const timeCell = row.querySelector('.event-time');
             const timePickerVal = timeCell.querySelector('input').value;
-            const parsedTime = new Date(timePickerVal).getTime();
-            if (!timePickerVal || isNaN(parsedTime) || parsedTime <= 0) {
+            const isoTime = toUtcIsoString(timePickerVal);
+            if (!isoTime) {
                 alert('Please select a valid event date and time.');
                 return;
             }
-            updatedEvent.time = parsedTime;
+            updatedEvent.time = isoTime;
 
             for (const cell of row.querySelectorAll('.editable')) {
                 const field = cell.getAttribute('data-field');
@@ -238,8 +252,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     throw new Error(payload.error || 'Failed to update event');
                 }
 
-                timeCell.setAttribute('data-time', String(parsedTime));
-                timeCell.textContent = formatEpochToLocal(parsedTime);
+                timeCell.setAttribute('data-time', isoTime);
+                timeCell.textContent = formatIsoToLocal(isoTime);
 
                 row.querySelectorAll('.editable').forEach(cell => {
                     const field = cell.getAttribute('data-field');
