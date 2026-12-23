@@ -121,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const errorEl = document.getElementById('loginErrorMessage');
 
             if (!username || !password) {
-                showStatusMessage(errorEl, 'Username and password are required', '#ff4444');
+                showStatusMessage(errorEl, 'Username and password are required', '#ef4444');
                 setTimeout(() => { errorEl.style.visibility = 'hidden'; }, 3000);
                 return;
             }
@@ -134,12 +134,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 const payload = await response.json().catch(() => ({}));
                 if (response.ok) {
-                    showStatusMessage(errorEl, 'You were successfully registered, please login', '#00ff7f');
+                    showStatusMessage(errorEl, 'You were successfully registered, please login', '#10b981');
                 } else {
                     throw new Error(payload.error || 'User name already taken');
                 }
             } catch (err) {
-                showStatusMessage(errorEl, err.message, '#ff4444');
+                showStatusMessage(errorEl, err.message, '#ef4444');
                 setTimeout(() => { errorEl.style.visibility = 'hidden'; }, 3000);
             }
         });
@@ -167,7 +167,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     throw new Error(payload.error || 'Wrong user name or password');
                 }
             } catch (err) {
-                showStatusMessage(errorEl, err.message, '#ff4444');
+                showStatusMessage(errorEl, err.message, '#ef4444');
                 setTimeout(() => { errorEl.style.visibility = 'hidden'; }, 3000);
             }
         });

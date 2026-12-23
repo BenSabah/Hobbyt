@@ -3,138 +3,222 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hobbyt - Events</title>
     <link rel="stylesheet" href="/public/css/globals.css">
     <link rel="stylesheet" href="/public/css/events.css">
 </head>
 
 <body>
-<div class="header-bar">
-    <h1 class="title">Hobbyt</h1>
-    <div class="user-actions">
-        <span class="user-badge"><%= currentUser.username %><% if (currentUser.role === 'admin') { %> (Admin)<% } %></span>
-        <button type="button" id="logoutBtn" class="logout-btn">Logout</button>
-    </div>
-</div>
-<h2 class="sub-title">All events</h2>
+<header class="top-nav">
+    <div class="top-nav-inner">
+        <a href="/events" class="brand-mark">
+            <span class="brand-dot">H</span>
+            <span>Hobbyt</span>
+        </a>
 
-<div class="eventsPageContainers">
-    <div class="eventsLeftContainer mdl-data-table">
-        <h2 class="section-title">Add New Event</h2>
-        <form id="createEventForm" action="/item/" method="post">
-            <div class="eventsInputField">
-                <input class="mdl-text-field__input" name="activity" type="text" id="activity"
-                       aria-label="Activity Type" placeholder="Activity Type" required>
+        <nav class="nav-pill-group" aria-label="Dashboard sections">
+            <a href="#top" class="category-tab category-tab-active">All Events</a>
+            <a href="#schedule" class="category-tab">Schedule</a>
+            <a href="#gallery" class="category-tab">Gallery</a>
+        </nav>
+
+        <div class="user-actions">
+            <div class="user-pill">
+                <span class="avatar-circle" aria-hidden="true"><%= currentUser.username.charAt(0) %></span>
+                <span class="user-badge"><%= currentUser.username %><% if (currentUser.role === 'admin') { %> (Admin)<% } %></span>
             </div>
-            <div class="eventsInputField">
-                <input class="mdl-text-field__input" name="name" type="text" id="name"
-                       aria-label="Event Name" placeholder="Event Name" required>
-            </div>
-            <div class="eventsInputField">
-                <input class="mdl-text-field__input" name="location" type="text" id="location"
-                       aria-label="Location" placeholder="Location" required>
-            </div>
-            <div class="eventsInputField">
-                <label for="eventTimePicker">Date &amp; Time</label>
-                <input class="mdl-text-field__input" type="datetime-local" id="eventTimePicker" step="300" required>
-                <input type="hidden" name="time" id="eventTimeIso">
-            </div>
-            <div class="eventsInputField">
-                <input class="mdl-text-field__input" name="img" type="url" id="img"
-                       aria-label="Image URL" placeholder="Image URL" required>
-            </div>
-
-            <div class="eventAddButton">
-                <button class="myButton">
-                    Add Event
-                </button>
-            </div>
-        </form>
-    </div>
-
-    <div class="eventsRightContainer">
-        <div class="tableContainer">
-            <table class="mdl-data-table">
-
-                <thead>
-                <tr>
-                    <th class="mdl-data-table__cell--non-numeric">Date &amp; Time</th>
-                    <th class="mdl-data-table__cell--non-numeric">Activity Type</th>
-                    <th class="mdl-data-table__cell--non-numeric">Event name</th>
-                    <th class="mdl-data-table__cell--non-numeric">Location</th>
-                    <th class="mdl-data-table__cell--non-numeric">Created By</th>
-                    <th class="mdl-data-table__cell--non-numeric">Image</th>
-                    <th class="mdl-data-table__cell--non-numeric">Edit</th>
-                    <th class="mdl-data-table__cell--non-numeric">Delete</th>
-                </tr>
-                </thead>
-
-                <tbody>
-
-                <% events.forEach(function(event){
-                    const canModify = currentUser.role === 'admin' || event.ownerUid === currentUser.uid;
-                %>
-                    <tr id="row-<%= event.id %>" data-id="<%= event.id %>">
-
-                        <!-- DATA -->
-                        <td class="mdl-data-table__cell--non-numeric event-time" data-time="<%= event.time %>"></td>
-                        <td class="mdl-data-table__cell--non-numeric editable"
-                            data-field="activity"><%= event.activity %></td>
-                        <td class="mdl-data-table__cell--non-numeric editable" data-field="name"><%= event.name %></td>
-                        <td class="mdl-data-table__cell--non-numeric editable"
-                            data-field="location"><%= event.location %></td>
-                        <td class="mdl-data-table__cell--non-numeric"><%= event.ownerUsername || 'admin' %></td>
-
-                        <!-- ACTIONS -->
-                        <td class="mdl-data-table__cell--non-numeric img-cell">
-                            <a href="<%= event.img %>"
-                               class="mdl-button mdl-js-button mdl-button--icon mdl-button--colored img-preview-trigger"
-                               target="_blank" rel="noopener noreferrer">
-                                <div class="material-icons md-dark">image</div>
-                                <img src="<%= event.img %>" class="hover-preview" alt="Preview">
-                            </a>
-                        </td>
-
-                        <td class="mdl-data-table__cell--non-numeric">
-                            <% if (canModify) { %>
-                                <div class="mdl-button mdl-js-button mdl-button--icon">
-                                    <i class="material-icons md-dark edit-btn">mode_edit</i>
-                                    <i class="material-icons md-dark save-btn" style="display:none;">save</i>
-                                </div>
-                            <% } else { %>
-                                <span class="action-disabled">—</span>
-                            <% } %>
-                        </td>
-
-                        <td class="mdl-data-table__cell--non-numeric">
-                            <% if (canModify) { %>
-                                <div class="mdl-button mdl-js-button mdl-button--icon">
-                                    <i id="<%= event.id %>" class="material-icons md-dark delete">delete</i>
-                                </div>
-                            <% } else { %>
-                                <span class="action-disabled">—</span>
-                            <% } %>
-                        </td>
-
-                    </tr>
-                <% }); %>
-
-                </tbody>
-            </table>
+            <button type="button" id="logoutBtn" class="logout-btn">Logout</button>
         </div>
+    </div>
+</header>
 
-        <% events.forEach(function(event){ %>
-            <div class="gallery" data-id="<%= event.id %>">
-                <a target="_blank" rel="noopener noreferrer" href="<%= event.img %>">
-                    <img src="<%= event.img %>" alt="">
-                </a>
-                <div class="eventDescription"><%= event.name %></div>
-            </div>
-        <% }); %>
-
+<main class="events-main" id="top">
+    <div class="events-page-header">
+        <div class="events-header-copy">
+            <span class="badge-pill">
+                <span class="badge-dot"></span>
+                <%= events.length %> active <%= events.length === 1 ? 'meetup' : 'meetups' %>
+            </span>
+            <h2 class="sub-title">All events</h2>
+            <p class="events-header-sub">Create a new activity meetup, edit times inline, or browse the event gallery.</p>
+        </div>
     </div>
 
-</div>
+    <div class="eventsPageContainers">
+        <aside class="eventsLeftContainer mdl-data-table">
+            <h2 class="section-title">Add New Event</h2>
+            <p class="form-helper-text">Publish an activity so others can join.</p>
+            <form id="createEventForm" action="/item/" method="post">
+                <div class="eventsInputField">
+                    <label for="activity">Activity Type</label>
+                    <input class="mdl-text-field__input" name="activity" type="text" id="activity"
+                           aria-label="Activity Type" placeholder="e.g. Basketball, Hiking" required>
+                </div>
+                <div class="eventsInputField">
+                    <label for="name">Event Name</label>
+                    <input class="mdl-text-field__input" name="name" type="text" id="name"
+                           aria-label="Event Name" placeholder="e.g. Friday 5v5 Pickup" required>
+                </div>
+                <div class="eventsInputField">
+                    <label for="location">Location</label>
+                    <input class="mdl-text-field__input" name="location" type="text" id="location"
+                           aria-label="Location" placeholder="e.g. Central Park Court" required>
+                </div>
+                <div class="eventsInputField">
+                    <label for="eventTimePicker">Date &amp; Time</label>
+                    <input class="mdl-text-field__input" type="datetime-local" id="eventTimePicker" step="300" required>
+                    <input type="hidden" name="time" id="eventTimeIso">
+                </div>
+                <div class="eventsInputField">
+                    <label for="img">Image URL</label>
+                    <input class="mdl-text-field__input" name="img" type="url" id="img"
+                           aria-label="Image URL" placeholder="https://example.com/photo.jpg" required>
+                </div>
+
+                <div class="eventAddButton">
+                    <button class="myButton">
+                        Add Event
+                    </button>
+                </div>
+            </form>
+        </aside>
+
+        <div class="eventsRightContainer">
+            <section class="tableSectionCard" id="schedule">
+                <div class="card-header-bar">
+                    <h2 class="section-title">Upcoming Schedule</h2>
+                    <span class="badge-pill">UTC Synced</span>
+                </div>
+                <div class="tableContainer">
+                    <table class="mdl-data-table">
+
+                        <thead>
+                        <tr>
+                            <th class="mdl-data-table__cell--non-numeric">Date &amp; Time</th>
+                            <th class="mdl-data-table__cell--non-numeric">Activity Type</th>
+                            <th class="mdl-data-table__cell--non-numeric">Event name</th>
+                            <th class="mdl-data-table__cell--non-numeric">Location</th>
+                            <th class="mdl-data-table__cell--non-numeric">Created By</th>
+                            <th class="mdl-data-table__cell--non-numeric">Image</th>
+                            <th class="mdl-data-table__cell--non-numeric">Edit</th>
+                            <th class="mdl-data-table__cell--non-numeric">Delete</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+
+                        <% events.forEach(function(event){
+                            const canModify = currentUser.role === 'admin' || event.ownerUid === currentUser.uid;
+                        %>
+                            <tr id="row-<%= event.id %>" data-id="<%= event.id %>">
+
+                                <!-- DATA -->
+                                <td class="mdl-data-table__cell--non-numeric event-time" data-time="<%= event.time %>"></td>
+                                <td class="mdl-data-table__cell--non-numeric editable"
+                                    data-field="activity"><%= event.activity %></td>
+                                <td class="mdl-data-table__cell--non-numeric editable" data-field="name"><%= event.name %></td>
+                                <td class="mdl-data-table__cell--non-numeric editable"
+                                    data-field="location"><%= event.location %></td>
+                                <td class="mdl-data-table__cell--non-numeric"><%= event.ownerUsername || 'admin' %></td>
+
+                                <!-- ACTIONS -->
+                                <td class="mdl-data-table__cell--non-numeric img-cell">
+                                    <a href="<%= event.img %>"
+                                       class="mdl-button mdl-js-button mdl-button--icon mdl-button--colored img-preview-trigger"
+                                       target="_blank" rel="noopener noreferrer">
+                                        <div class="material-icons md-dark">image</div>
+                                        <img src="<%= event.img %>" class="hover-preview" alt="Preview">
+                                    </a>
+                                </td>
+
+                                <td class="mdl-data-table__cell--non-numeric">
+                                    <% if (canModify) { %>
+                                        <div class="mdl-button mdl-js-button mdl-button--icon">
+                                            <i class="material-icons md-dark edit-btn">mode_edit</i>
+                                            <i class="material-icons md-dark save-btn" style="display:none;">save</i>
+                                        </div>
+                                    <% } else { %>
+                                        <span class="action-disabled">—</span>
+                                    <% } %>
+                                </td>
+
+                                <td class="mdl-data-table__cell--non-numeric">
+                                    <% if (canModify) { %>
+                                        <div class="mdl-button mdl-js-button mdl-button--icon">
+                                            <i id="<%= event.id %>" class="material-icons md-dark delete">delete</i>
+                                        </div>
+                                    <% } else { %>
+                                        <span class="action-disabled">—</span>
+                                    <% } %>
+                                </td>
+
+                            </tr>
+                        <% }); %>
+
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="gallery-section" id="gallery">
+                <div class="gallery-section-header">
+                    <h2 class="section-title">Activity Gallery</h2>
+                    <span class="badge-pill"><%= events.length %> photos</span>
+                </div>
+                <div class="gallery-grid">
+                    <% events.forEach(function(event){ %>
+                        <div class="gallery" data-id="<%= event.id %>">
+                            <a target="_blank" rel="noopener noreferrer" href="<%= event.img %>">
+                                <img src="<%= event.img %>" alt="<%= event.name %>">
+                            </a>
+                            <div class="eventDescription"><%= event.name %></div>
+                        </div>
+                    <% }); %>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="site-footer-inner">
+        <div>
+            <div class="footer-brand">
+                <span class="brand-dot">H</span>
+                <span>Hobbyt</span>
+            </div>
+            <p class="footer-tagline">Lightweight hobby and activity meetup scheduling—fun with anyone, anytime.</p>
+        </div>
+        <div>
+            <h3 class="footer-col-title">Navigation</h3>
+            <ul class="footer-list">
+                <li><a href="#top">All Events</a></li>
+                <li><a href="#schedule">Upcoming Schedule</a></li>
+                <li><a href="#gallery">Activity Gallery</a></li>
+            </ul>
+        </div>
+        <div>
+            <h3 class="footer-col-title">Actions</h3>
+            <ul class="footer-list">
+                <li>Add New Event</li>
+                <li>Inline Edit &amp; Save</li>
+                <li>Hover Image Preview</li>
+            </ul>
+        </div>
+        <div>
+            <h3 class="footer-col-title">Account</h3>
+            <ul class="footer-list">
+                <li>Signed in as <%= currentUser.username %></li>
+                <li>Role: <%= currentUser.role %></li>
+            </ul>
+        </div>
+    </div>
+    <div class="footer-bottom">
+        <span>Hobbyt · Fun With Anyone, Anytime</span>
+        <span>GPL-3.0-only</span>
+    </div>
+</footer>
 
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
 <script type="text/javascript" src="/public/js/script.js"></script>
